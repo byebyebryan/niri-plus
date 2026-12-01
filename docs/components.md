@@ -6,6 +6,11 @@ examples, identifies what remains personal configuration, and records the
 current qualification state. It is a maintenance reference, not a workstation
 installer.
 
+Use maintained distribution or upstream channels for general dependencies.
+Verify the required capabilities and behavior on the target. Identify
+component candidates, installed selections and rollbacks by their immutable
+release and corresponding archive, manifest and payload hashes.
+
 The selected **published 0.4.3 core bundle** retains the Network/Audio/Bluetooth
 controls, shell and workspace/overview roles from 0.4.1. It adds the matching
 SwayNC information/sidebar appearance. Its exact input inventory is frozen in
@@ -18,27 +23,35 @@ Components 0.4.3 and the SwayNC fork are selected through chezmoi on each
 managed host. The [2026-11-07 delivery record](../data/history/setup-20261107.json)
 documents package 18 on Carbon, Starship and Snap. The producer's
 [2026-11-14 receipt](../data/setup.json) records stable package 20 on Starship
-and Snap, with Carbon offline-pending. The current numbered Arch install target
-uses package 0.12.6-20 from fork release 2. Its bounded native checkpoint-copy
-supplement passed on 2026-11-15, with a separate boundary from fresh-Arch
-acceptance, in the [release-2 supplement](planning/swaync-reference-release2-20261114.md).
-The scoped fresh-Arch checks and native captures remain package 17 evidence.
-Package 18 retained package 17's byte-identical runtime paths (`src/`, `data/`,
-`meson.build`, unchanged `meson_options.txt`, `man/`); that 17→18 pin reset was
-not a new full fresh-Arch or physical replay. Package 20 adds configurable
-history retention and passed a bounded checkpoint-copy qualification; it does
-not repeat the full package-18 replay.
-See the [package-17 sync receipt](planning/swaync-reference-sync-20261107.md)
-and [package-20 supplement](planning/swaync-reference-release2-20261114.md).
-The completed
-[0.4.1 replay receipt](planning/black-workspace-receipt.md#fresh-arch-reference)
-and historical [0.4.1 setup guide](https://github.com/byebyebryan/niri-plus/blob/4672016e7cfe4f4631b67209636b0720e9068784/docs/setup-agent.md)
-remain tied to their original selection. Other dated adoption records retain
-the release they qualified.
+and Snap. Carbon was pending when that receipt was written.
+
 Direct-control desktop-entry downloads live under
 `examples/desktop/direct-controls/`; the existing entries are frozen 0.3.1
 baseline/recovery examples. Downloadable wrappers require the complete sibling
 `lib/niri_plus_controls` package.
+
+## Arch reference qualification
+
+The numbered Arch install selects components 0.4.3 and SwayNC 0.12.6-20
+from fork release 2. The [package-20 supplement](planning/swaync-reference-release2-20261114.md)
+passed on 2026-11-15 on a copy of the qualified guest checkpoint. It covered
+login, the panel and Do Not Disturb, history retention, actions and cold boot.
+Suspend, controlled physical-device and multi-output checks remain open for
+package 20.
+
+The [package-18 qualification](planning/reference-qualification-20261108.md)
+covers the numbered 0.4.3/SwayNC 0.12.6-18 install from an untouched, already
+installed Arch base and 21 routine native task groups across that replay and
+its checkpoint-copy supplements. The VM returned from kernel suspend and
+failed to recover the graphical session. Bryan waived that check as a blocker
+for the package-18 qualification.
+
+The earlier [package-17 sync receipt](planning/swaync-reference-sync-20261107.md)
+records its scoped checks and native captures. The package-18 pin reset kept
+the package-17 runtime paths byte-identical (`src/`, `data/`, `meson.build`,
+`meson_options.txt`, `man/`). The [0.4.1 replay receipt](planning/black-workspace-receipt.md#fresh-arch-reference)
+and [0.4.1 setup guide](https://github.com/byebyebryan/niri-plus/blob/4672016e7cfe4f4631b67209636b0720e9068784/docs/setup-agent.md)
+retain their original selection.
 
 ## Public source and example map
 
@@ -84,7 +97,7 @@ Established projects keep their implementation and release authority:
 
 | Project | Owns |
 | --- | --- |
-| [SwayNC fork](https://github.com/byebyebryan/SwayNotificationCenter) | Notification behavior, dashboard widgets, activation and packaging. Niri Plus provides an appearance stylesheet and assembly guidance. |
+| [SwayNC fork](https://github.com/byebyebryan/SwayNotificationCenter) | Notification behavior, dashboard widgets, activation, packaging and its own review contract. Niri Plus provides an appearance stylesheet and assembly guidance. |
 | Rofi Plus pickers: [SSH](https://github.com/byebyebryan/rofi-ssh-plus), [Tmux](https://github.com/byebyebryan/rofi-tmux-plus), [Agent](https://github.com/byebyebryan/rofi-agent-plus) | Each picker owns its action protocol, launcher arguments and implementation. Niri Plus documents how to connect them to the desktop. |
 | [Agent Observer](https://github.com/byebyebryan/agent-observer) and [Mesh Plus](https://github.com/byebyebryan/mesh-plus) | Runtime observation, peer and transport contracts. Desktop admission does not grant routes or move their state into this bundle. |
 | [Niri](https://github.com/niri-wm/niri), [Kanshi](https://github.com/emersion/kanshi), [ESP32-RLCD](https://github.com/byebyebryan/esp32-rlcd), and [349d](https://github.com/byebyebryan/esp32-349) | Compositor and output-profile behavior, or independent display and notification-mirror firmware. This repo does not select a machine's monitor matches or hardware routes. |
@@ -95,25 +108,20 @@ The [0.4.3 SwayNC maintenance backport](https://github.com/byebyebryan/niri-plus
 adds an opt-in translucent sidebar with matching information and notification
 cards. Only the appearance renderer and identity validator change among its
 44 runtime payloads; all other 42 match 0.4.2. Its independently pinned identity
-and host layout select the new appearance. The numbered Arch install selects
-this tuple with the unchanged authored SwayNC profile on package 0.12.6-20.
-Package 20 passed a bounded native checkpoint-copy supplement, separate from
-the package-18 replay and the producer's partial host receipt. Fresh-OS, VM
-suspend and physical/multi-output acceptance remain separate.
+and host layout select the new appearance. The [numbered Arch install](#arch-reference-qualification)
+uses this bundle with the authored SwayNC profile.
 
 The [release catalog](../data/component-releases.json) records immutable
 published tuples independently of the installation reference and recordings.
+Historical recordings retain their component tuple and identity source in
+[media provenance](../assets/provenance.json), with their capture date and
+component version beside the player.
+
 The published optional session screen includes the 0.9.2 visible-countdown fix in the
 [unified session screen](recipes/session.md#optional-unified-session-screen).
 All six actions execute after their cancellable countdown; Cancel or Escape
 returns directly to the desktop. The retained
 [manual suspend countdown](recipes/session.md#optional-suspend-countdown) remains available.
-The last completed full Arch replay remains the 0.4.1 run. The 0.4.3 reference
-uses the same pure-black workspace and charcoal overview surround; its changed
-installation/login/sidebar path and new captures passed scoped qualification. Historical recordings keep their original
-component tuple and retained identity source in
-[media provenance](../assets/provenance.json), with their capture date and
-component version beside the player.
 
 Published [components 0.10.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.10.0) add the opt-in
 [Close All utility](recipes/desktop-utilities.md#optional-close-all): one
@@ -156,9 +164,8 @@ Published **0.9.0** adds the opt-in
 and a generated portable Niri binding. It reuses the shared guarded action
 path, adds Logout to that screen, separates Display off from Lock, and keeps
 legacy invocation available. Its [immutable release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.9.0)
-is recorded in the catalog. It does not establish qualification of the current
-0.4.3 Arch reference; the last completed full replay remains 0.4.1, and the
-selected 0.5.0 Away companion remains independent.
+is recorded in the catalog. The session screen and the 0.5.0 Away companion
+are independently selectable alongside the [Arch reference](#arch-reference-qualification).
 
 Release 0.8.1 preserves every 0.8.0 payload byte and mode while binding its
 manifest to the corrected Git author/committer history. The 0.6.0–0.8.0 tags

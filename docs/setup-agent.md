@@ -332,34 +332,40 @@ The transaction above includes the file tools. Follow the [files recipe](recipes
 to install the Neovim desktop entry only when absent and apply the staged MIME
 defaults with `xdg-mime`, which leaves unrelated associations intact.
 
-The reference browser is Chrome. Its Arch recipe is pinned at commit
-`f0071e0692f4545bcb3e0881ea60c031a9f99343` for version `156.0.8078.47`:
+The reference browser is Chrome. Resolve the current stable `google-chrome`
+recipe from AUR at install time. Use Stage 1's `pacman -Syu` to upgrade packages
+from the configured Arch repositories. Update AUR Chrome separately through
+the user's normal AUR workflow, reviewing and rebuilding the resolved recipe.
 
 ```sh
 CHROME_BUILD=$(mktemp -d "$HOME/.local/share/niri-plus/chrome-build.XXXXXX")
 git clone https://aur.archlinux.org/google-chrome.git "$CHROME_BUILD"
-git -C "$CHROME_BUILD" checkout --detach f0071e0692f4545bcb3e0881ea60c031a9f99343
-test "$(git -C "$CHROME_BUILD" rev-parse HEAD)" = f0071e0692f4545bcb3e0881ea60c031a9f99343
-less "$CHROME_BUILD/PKGBUILD"
+git -C "$CHROME_BUILD" rev-parse HEAD
+```
+
+Record the printed AUR commit. Review the `PKGBUILD` and the files it uses,
+including the install hook and launcher script. Verify sources and build from
+that same checkout.
+
+```sh
 cd "$CHROME_BUILD"
 makepkg --verifysource
 makepkg --syncdeps --rmdeps
 ```
 
-Inspect the exact generated `google-chrome` package with `pacman -Qip` and
-install that file with `sudo pacman -U`. Record the recipe revision and
-installed package version. Launch Chrome normally from `Mod+D` for its first
-run. Review its terms and browser-default/telemetry choices yourself, and leave
-the browser signed out. Do not pass first-run suppression flags or reuse an
-isolated lab profile. Use disposable PDF, image, audio/video, and archive
+Inspect the generated `google-chrome` package with `pacman -Qip` and install
+that file with `sudo pacman -U`. Record the installed package version. Use
+the ordinary profile and launch Chrome from `Mod+D` so its first-run prompts
+appear. Review the terms, default browser and telemetry choices yourself and
+leave Chrome signed out. Use disposable PDF, image, audio/video, and archive
 samples to check defaults, browser download/open/upload, and safe archive
 extraction. After stage 7 supplies authorization, check UDisks mounting with
 a new explicitly authorized disposable disk for read/write/unmount.
 
 **Stage 5 gate:** The selected GTK, Qt/KDE, Rofi, Kitty and greeter layers
 come from the same staged identity. Inspect real application surfaces and
-validate Niri after merging. Record Chrome's source/package, the user's
-first-run choices and actual file-default tasks; keep account state local.
+validate Niri after merging. Record Chrome's first-run choices and actual
+file-default tasks. Keep account state local.
 
 ## 6. Install the selected notification and clipboard paths
 
@@ -596,13 +602,13 @@ for toolkit-specific behavior.
 Keep the user-local `PATH` configured in stage 3 when merging these environment
 values; do not replace the existing block.
 
-Fresh-guide checks passed for native composition in Chrome 156
-launched with `--ozone-platform=wayland` only and Kitty 0.49.2 using native
-Wayland text input. Preedit, cancellation, candidate selection, commit, and
-`Super+Space` Latin switching worked; the candidate popup followed fields at
-scale 1.5. See the receipt for exact committed text and versions. Do not
-add `GTK_IM_MODULE`, `--enable-wayland-ime`, or a forced text-input version to
-these tested routes.
+Use Chrome's native input with `--ozone-platform=wayland` as its sole Wayland
+input-related flag. Let Chrome and Kitty select their native text-input
+protocols. The [2026-11-08 package-18 replay](planning/reference-qualification-20261108.md)
+records native composition in Chrome 156 and Kitty 0.49.2, including preedit,
+cancellation, candidate selection, commit, and `Super+Space` Latin switching.
+The candidate popup followed fields at scale 1.5. Repeat the input checks
+on the target with its installed applications.
 
 Retain the packaged audio units started in stage 6; verify them again after
 the fresh login before the playback and microphone checks.

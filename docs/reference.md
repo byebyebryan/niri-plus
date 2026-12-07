@@ -1,13 +1,17 @@
 # The desktop at a glance
 
-The bindings below describe my managed Niri desktop. Portable examples and
+The keyboard table covers the Niri Plus baseline assembled by the setup guide,
+including shortcuts for optional picker integrations. Portable examples and
 component guides let you adopt the parts you want.
 
 The [component source map](components.md) distinguishes published components,
 the Arch reference and dated adoption evidence. Components 0.4.3 and the
 black-workspace sidebar identity remain selected through chezmoi. The
-[managed-host record](../data/setup.json) reports the producer's 2026-11-14
-receipt: stable SwayNC 0.12.6-20 on Starship and Snap, with Carbon offline-pending.
+[managed-host record](../data/setup.json) reports stable SwayNC 0.12.6-20
+on Starship and Snap on Nov 14 and on Carbon on Nov 18. Carbon's rollout verified
+the installed package, active service, and source adoption. Stable UI and
+physical visual checks remain open on Carbon. The [Nov 14 snapshot](../data/history/setup-20261114.json)
+captures the earlier stage of the rollout.
 The current numbered Arch install target uses SwayNC 0.12.6-20 from
 [fork release 2](https://github.com/byebyebryan/SwayNotificationCenter/releases/tag/niri-plus-2).
 Its [release supplement](planning/swaync-reference-release2-20261114.md)
@@ -22,13 +26,9 @@ their [package 17 receipt](planning/swaync-reference-sync-20261107.md) and
 capture dates. Earlier host evidence remains in the dated
 [package-18 delivery record](../data/history/setup-20261107.json).
 
-Published components 0.9.2 include the
-[optional unified session screen](recipes/session.md#optional-unified-session-screen).
-It replaces Ctrl+Alt+Delete with the action grid only when its profile is selected.
-The baseline bindings below and dated fleet evidence do not establish adoption
-of that screen.
-
 ## Keyboard reference
+
+### Portable baseline
 
 `Mod` is Niri's compositor modifier, normally Super on a regular session.
 
@@ -61,11 +61,20 @@ the displays. The [away-mode recipe](recipes/away-mode.md) offers a separate
 manual latch and an optional replacement binding. Select that profile
 explicitly if you want the latch on this key.
 
-For the optional screen, Ctrl+Alt+Delete instead launches
-`desktop-session-menu --screen`. Lock, Display off and Suspend form the first
-row; Log out, Restart and Shut down form the second. Every action has a
-five-second cancellable countdown as its confirmation, with automatic execution
-at expiry. Display off does not add a
+### Managed session-screen shortcut
+
+The installed Starship `~/.config/niri/local/binds.kdl` maps Ctrl+Alt+Delete to
+`desktop-session-menu --screen`. The 2026-11-03 rollout receipt records the
+selected binding and Session entry on Starship and Snap. A separate 2026-11-04
+Carbon receipt records Carbon's completion. These receipts establish the
+installed configuration at the time of each rollout.
+
+Published components 0.9.2 include the
+[optional unified session screen](recipes/session.md#optional-unified-session-screen).
+Selecting its profile maps Ctrl+Alt+Delete to the action grid. Lock, Display off
+and Suspend form the first row. Log out, Restart and Shut down form the second.
+Every action has a five-second cancellable countdown as its confirmation, with
+automatic execution at expiry. Display off does not add a
 lock; Lock always locks then turns displays off. Its profile replaces the
 baseline lock binding and is unavailable while locked.
 
@@ -139,12 +148,10 @@ records only the earlier guest tasks and documented VirtIO sharing branch.
 Crisper Neutral Slate, the pure-black workspace, Balanced+ terminal and the
 components 0.4.3 sidebar are selected through chezmoi. The sidebar uses a unified
 information surface and separate notification cards with 75% fill; chezmoi
-selects host layout and policy. The Nov7 package-18 deployment is preserved in
-its dated [host record](../data/history/setup-20261107.json). The producer's
-Nov14 receipt records package 20 on Starship and Snap, while Carbon is
-offline-pending. Exact installed checks and recovery artifacts stay in the
-consumer receipts. This public sync updates the reference documentation; it
-does not perform a fleet deployment.
+selects host layout and policy. The [Nov 7 host record](../data/history/setup-20261107.json)
+documents the package-18 rollout. The [current rollout summary](../data/setup.json)
+records the dates and acceptance scope for package 20. The consumer receipts
+contain the exact installed checks and recovery artifacts.
 
 The earlier black-workspace-only rollout changed Niri configuration and controls
 role metadata; its 23-target/no-write repeat results remain in

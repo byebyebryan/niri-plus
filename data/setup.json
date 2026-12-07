@@ -1,6 +1,6 @@
 {
-  "date": "2026-11-14",
-  "scope": "Core 0.4.3 install reference and maintained SwayNC fork release 2/package 0.12.6-20; package-18 qualification and earlier host evidence retained separately; package-20 checkpoint-copy supplement qualified 2026-11-15",
+  "date": "2026-11-18",
+  "scope": "Core 0.4.3 install reference and maintained SwayNC fork release 2, package 0.12.6-20. Dated host rollout and Arch reference evidence.",
   "consumer_revision": "3146eee089db444c76a5a1ed2d12abed85900e61",
   "producer_revision": "07cf4a393314c195ace7e66d162f21d3a2f73136",
   "component_version": "0.4.3",
@@ -26,16 +26,30 @@
   },
   "chezmoi_source_visibility": "private",
   "deployment": {
-    "status": "The 2026-11-14 producer receipt verifies stable package 20 on Starship and Snap; Carbon was offline-pending. The Niri Plus package-20 checkpoint-copy supplement passed on 2026-11-15; full fresh-reference acceptance remains separate.",
+    "status": "Dated receipts verify stable package 20 on Starship and Snap on 2026-11-14 and on Carbon on 2026-11-18.",
     "rollout_order": [
       "Starship",
-      "Snap"
-    ],
-    "pending_hosts": [
+      "Snap",
       "Carbon"
     ],
-    "summary": "The 2026-11-14 producer receipt records stable SwayNC 0.12.6-20 on Starship and Snap; Carbon was offline-pending. A package-20 native checkpoint-copy supplement passed on 2026-11-15; full fresh-reference and physical acceptance remain separate.",
+    "pending_hosts": [],
+    "summary": "Dated receipts record stable SwayNC 0.12.6-20 on Starship and Snap on 2026-11-14 and on Carbon on 2026-11-18. Carbon's follow-up verified the installed package, active service and source adoption. Stable UI and physical visual checks remain open on Carbon.",
     "source_receipt_revision": "4cafaebe306453e1fbb8fbd7483db7b060bedf48",
+    "carbon_follow_up": {
+      "date": "2026-11-18",
+      "host": "Carbon",
+      "status": "verified",
+      "package": "swaync-bryan 0.12.6-20",
+      "scope": [
+        "source adoption",
+        "installed stable package and binary identity",
+        "active SwayNC service"
+      ],
+      "acceptance_limits": [
+        "Desktop popup timing remains open",
+        "Stable UI and physical visual checks remain open. Earlier daily-use acceptance covers RC1."
+      ]
+    },
     "historical_deployment": "data/history/setup-20261107.json",
     "remaining_normal_use_checks": [
       "OLED/application visual review",
@@ -44,7 +58,7 @@
       "Real Bluetooth peripheral actions"
     ],
     "fresh_install_acceptance": false,
-    "fresh_install_acceptance_note": "The 2026-11-08 package-18 qualification remains historical. The package-20 checkpoint-copy supplement passed on 2026-11-15; it is not a fresh OS or full 21-task replay, and suspend, physical and multi-output acceptance remain separate."
+    "fresh_install_acceptance_note": "The package-18 qualification covered 21 task groups across the 2026-11-08 fresh replay and later checkpoint-copy checks. The package-20 supplement passed on 2026-11-15 on a copy of the guest checkpoint. Full replay, suspend, physical-device and multi-output checks remain open for package 20."
   },
   "appearance": {
     "profile": "neutral-slate",
@@ -181,6 +195,7 @@
   "historical_records": [
     "data/history/setup-20261026.json",
     "data/history/setup-0.4.1.json",
-    "data/history/setup-20261107.json"
+    "data/history/setup-20261107.json",
+    "data/history/setup-20261114.json"
   ]
 }

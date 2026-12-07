@@ -21,9 +21,11 @@ See the [release and installation recipe](recipes/rofi-controls.md) and
 [implementation receipt](planning/rofi-controls-implementation-receipt.md).
 Components 0.4.3 and the SwayNC fork are selected through chezmoi on each
 managed host. The [2026-11-07 delivery record](../data/history/setup-20261107.json)
-documents package 18 on Carbon, Starship and Snap. The producer's
-[2026-11-14 receipt](../data/setup.json) records stable package 20 on Starship
-and Snap. Carbon was pending when that receipt was written.
+documents package 18 on Carbon, Starship and Snap. The [2026-11-14 record](../data/history/setup-20261114.json)
+documents stable package 20 on Starship and Snap. The Carbon rollout on
+2026-11-18 verified its installed package, active service and source adoption.
+The [current host record](../data/setup.json) covers both dates and the scope of
+the checks.
 
 Direct-control desktop-entry downloads live under
 `examples/desktop/direct-controls/`; the existing entries are frozen 0.3.1
@@ -36,8 +38,8 @@ The numbered Arch install selects components 0.4.3 and SwayNC 0.12.6-20
 from fork release 2. The [package-20 supplement](planning/swaync-reference-release2-20261114.md)
 passed on 2026-11-15 on a copy of the qualified guest checkpoint. It covered
 login, the panel and Do Not Disturb, history retention, actions and cold boot.
-Suspend, controlled physical-device and multi-output checks remain open for
-package 20.
+A full install replay, suspend, controlled physical-device and multi-output
+checks remain open for package 20.
 
 The [package-18 qualification](planning/reference-qualification-20261108.md)
 covers the numbered 0.4.3/SwayNC 0.12.6-18 install from an untouched, already

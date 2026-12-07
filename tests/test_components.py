@@ -21,7 +21,7 @@ def load_script(name, filename):
 
 builder = load_script("niri_plus_component_builder", "build-components.py")
 exporter = load_script("niri_plus_component_exporter", "export-components.py")
-TEST_COMMIT = "a" * 40
+TEST_COMMIT = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 appearance_spec = importlib.util.spec_from_file_location(
     "niri_plus_public_appearance_renderer", ROOT / "components/appearance/render.py"
 )
@@ -56,7 +56,9 @@ class ComponentContracts(unittest.TestCase):
                 self.assertTrue(all(member.isfile() for member in members))
                 self.assertTrue(all(member.uid == member.gid == member.mtime == 0 for member in members))
                 manifest = json.load(archive.extractfile("manifest.json"))
-                metadata = json.loads((ROOT / "components/metadata.json").read_text())
+                metadata = json.loads(subprocess.check_output(
+                    ["git", "show", f"{TEST_COMMIT}:components/metadata.json"], cwd=ROOT,
+                ))
                 self.assertEqual(manifest["schema_version"], 1)
                 self.assertEqual(manifest["api_version"], 1)
                 self.assertEqual(manifest["version"], metadata["version"])
@@ -84,14 +86,18 @@ class ComponentContracts(unittest.TestCase):
                     self.assertNotIn(b"/home/", data)
                     self.assertNotIn(b".codex", data)
 
-    def test_builder_includes_only_explicit_inputs(self):
+    def test_builder_uses_requested_commit_inventory_bytes_and_modes(self):
         with tempfile.TemporaryDirectory(prefix="niri-plus-explicit-inputs-") as temporary:
             base = Path(temporary)
             source = base / "source"
             listed = source / "components/desktop/bin/listed"
             listed.parent.mkdir(parents=True)
-            listed.write_text("listed\n")
-            (listed.parent / "untracked-cache").write_text("must not be packaged\n")
+            listed.write_text("listed $Format:%H$\n")
+            (listed.parent / "tracked-unlisted").write_text("outside inventory\n")
+            (source / ".gitattributes").write_text(
+                "components/metadata.json export-ignore\n"
+                "components/desktop/bin/listed export-subst\n"
+            )
             metadata = {
                 "version": "0.1.0",
                 "modules": {"desktop": {"prerequisites": ["fixture"]}},
@@ -99,13 +105,55 @@ class ComponentContracts(unittest.TestCase):
                 "exports": [],
                 "appearance_exports": [],
             }
-            (source / "components/metadata.json").write_text(json.dumps(metadata))
+            metadata_path = source / "components/metadata.json"
+            metadata_path.write_text(json.dumps(metadata))
 
-            result = builder.build_archive(base / "output", TEST_COMMIT, root=source)[0]
+            def git(*args):
+                return subprocess.check_output([
+                    "git", "-c", "user.name=Archive Test", "-c", "user.email=test@example.invalid",
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args,
+                ], cwd=source, text=True).strip()
+
+            git("init", "-q")
+            git("add", ".gitattributes", "components")
+            git("update-index", "--chmod=+x", "components/desktop/bin/listed")
+            git("commit", "-qm", "Older release")
+            release = git("rev-parse", "HEAD")
+
+            listed.write_text("newer bytes\n")
+            metadata["version"] = "0.2.0"
+            metadata_path.write_text(json.dumps(metadata))
+            git("add", "components/metadata.json", "components/desktop/bin/listed")
+            git("update-index", "--chmod=-x", "components/desktop/bin/listed")
+            git("commit", "-qm", "Newer checkout")
+            listed.unlink()
+            (listed.parent / "untracked-cache").write_text("worktree only\n")
+
+            result = builder.build_archive(base / "output", release, root=source)[0]
+            self.assertEqual(result.name, "niri-plus-components-0.1.0.tar.gz")
             with tarfile.open(result, "r:gz") as archive:
                 self.assertEqual([member.name for member in archive.getmembers()], [
                     "manifest.json", "components/desktop/bin/listed"
                 ])
+                manifest = json.load(archive.extractfile("manifest.json"))
+                self.assertEqual(manifest["source_commit"], release)
+                member = archive.getmember("components/desktop/bin/listed")
+                self.assertEqual(member.mode, 0o755)
+                self.assertEqual(archive.extractfile(member).read(), b"listed $Format:%H$\n")
+
+    def test_cli_reproduces_published_archive_from_release_commit(self):
+        catalog = json.loads((ROOT / "data/component-releases.json").read_text())["releases"]
+        release = next(entry for entry in catalog if entry["version"] == "0.10.0")
+        with tempfile.TemporaryDirectory(prefix="niri-plus-0100-reproduction-") as temporary:
+            result = subprocess.run([
+                sys.executable, str(ROOT / "scripts/build-components.py"),
+                "--output", temporary, "--source-commit", release["source_commit"],
+            ], cwd=ROOT, text=True, check=True, capture_output=True)
+            receipt = json.loads(result.stdout)
+            self.assertEqual(receipt["sha256"], release["archive_sha256"])
+            with tarfile.open(receipt["archive"], "r:gz") as archive:
+                digest = hashlib.sha256(archive.extractfile("manifest.json").read()).hexdigest()
+            self.assertEqual(digest, release["manifest_sha256"])
 
     def test_extracted_bundle_renderer_cli_uses_only_its_manifest(self):
         with tempfile.TemporaryDirectory(prefix="niri-plus-renderer-bundle-") as temporary:
@@ -139,7 +187,7 @@ class ComponentContracts(unittest.TestCase):
             ]
             subprocess.run(command, check=True, capture_output=True, text=True)
             receipt = json.loads((output / "manifest.json").read_text())
-            self.assertEqual(receipt["renderer_version"], builder.load_metadata()["version"])
+            self.assertEqual(receipt["renderer_version"], json.loads((extracted / "manifest.json").read_text())["version"])
             self.assertEqual(receipt["identity_sha256"], hashlib.sha256(identity.read_bytes()).hexdigest())
             self.assertEqual(set(receipt["code_sha256"]), {
                 "components/appearance/__init__.py",
@@ -157,6 +205,10 @@ class ComponentContracts(unittest.TestCase):
             output = Path(temporary) / "output"
             with self.assertRaisesRegex(ValueError, "full lowercase 40-character"):
                 builder.build_archive(output, "not-a-commit")
+            tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=ROOT, text=True).strip()
+            with self.assertRaisesRegex(ValueError, "must identify a Git commit object"):
+                builder.build_archive(output, tree)
+            self.assertFalse(output.exists())
             output.mkdir()
             (output / "keep").write_text("preserve\n")
             with self.assertRaisesRegex(ValueError, "new or empty directory"):

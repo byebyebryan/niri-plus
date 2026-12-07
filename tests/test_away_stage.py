@@ -1,12 +1,9 @@
 import copy
 import hashlib
 import importlib.util
-import io
 import json
 from pathlib import Path
 import stat
-import subprocess
-import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -30,14 +27,8 @@ class AwayStageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.inputs = json.loads(stage.DEFAULT_INPUTS.read_bytes())
-        cls.release_tree = tempfile.TemporaryDirectory(prefix="niri-plus-away-release-")
-        cls.addClassCleanup(cls.release_tree.cleanup)
         commit = cls.inputs["components"]["source_commit"]
-        archived = subprocess.run(["git", "archive", commit, "components"], cwd=ROOT,
-                                  check=True, capture_output=True).stdout
-        with tarfile.open(fileobj=io.BytesIO(archived)) as archive:
-            archive.extractall(cls.release_tree.name, filter="data")
-        cls.manifest, cls.payloads = builder.manifest_for(cls.release_tree.name, commit)
+        cls.manifest, cls.payloads = builder.manifest_for(ROOT, commit)
         cls.archive = builder.archive_bytes(cls.manifest, cls.payloads)
 
     def fixture_inputs(self, base, *, archive=None, manifest=None):
@@ -91,20 +82,15 @@ class AwayStageTests(unittest.TestCase):
         # comparison even when the separately selected core reference advances.
         baseline = json.loads((ROOT / "tools/reference/history/inputs-0.4.1.json").read_bytes())["components"]
         self.assertEqual(baseline["version"], "0.4.1")
-        with tempfile.TemporaryDirectory(prefix="niri-plus-away-core-parity-") as temporary:
-            archived = subprocess.run(["git", "archive", baseline["source_commit"], "components"], cwd=ROOT,
-                                      check=True, capture_output=True).stdout
-            with tarfile.open(fileobj=io.BytesIO(archived)) as archive:
-                archive.extractall(temporary, filter="data")
-            manifest, payloads = builder.manifest_for(temporary, baseline["source_commit"])
-            self.assertEqual(hashlib.sha256(builder.archive_bytes(manifest, payloads)).hexdigest(),
-                             baseline["archive_sha256"])
-            self.assertEqual(set(self.payloads) - set(payloads), set(stage.SELECTED_MODES))
-            current_records = {item["path"]: item for item in self.manifest["files"]}
-            for record in manifest["files"]:
-                with self.subTest(path=record["path"]):
-                    self.assertEqual(self.payloads[record["path"]], payloads[record["path"]])
-                    self.assertEqual(current_records[record["path"]], record)
+        manifest, payloads = builder.manifest_for(ROOT, baseline["source_commit"])
+        self.assertEqual(hashlib.sha256(builder.archive_bytes(manifest, payloads)).hexdigest(),
+                         baseline["archive_sha256"])
+        self.assertEqual(set(self.payloads) - set(payloads), set(stage.SELECTED_MODES))
+        current_records = {item["path"]: item for item in self.manifest["files"]}
+        for record in manifest["files"]:
+            with self.subTest(path=record["path"]):
+                self.assertEqual(self.payloads[record["path"]], payloads[record["path"]])
+                self.assertEqual(current_records[record["path"]], record)
 
     def test_rejects_archive_and_manifest_tampering_without_retaining_partial_output(self):
         with tempfile.TemporaryDirectory(prefix="niri-plus-away-corrupt-") as temporary:

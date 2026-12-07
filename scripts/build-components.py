@@ -8,19 +8,17 @@ import io
 import json
 from pathlib import Path, PurePosixPath
 import re
-import stat
+import subprocess
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-METADATA = Path("components/metadata.json")
+METADATA = "components/metadata.json"
 SOURCE_COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")
-SUPPORTED_MODES = {0o644, 0o755}
+GIT_FILE_MODES = {b"100644": 0o644, b"100755": 0o755}
 
 
-def load_metadata(root=ROOT):
-    metadata_path = Path(root) / METADATA
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+def validate_metadata(metadata):
     if not isinstance(metadata, dict) or set(metadata) != {"version", "modules", "files", "exports", "appearance_exports"}:
         raise ValueError("components/metadata.json must define version, modules, files, exports, and appearance_exports")
     if not isinstance(metadata["version"], str) or not VERSION.fullmatch(metadata["version"]):
@@ -65,36 +63,48 @@ def load_metadata(root=ROOT):
     return metadata
 
 
-def read_input(root, relative_path):
-    root = Path(root)
-    path = PurePosixPath(relative_path)
-    current = root
-    for part in path.parts:
-        current = current / part
-        if current.is_symlink():
-            raise ValueError(f"component input must not traverse symlinks: {relative_path}")
-    if not current.is_file():
-        raise ValueError(f"missing component input: {relative_path}")
-    mode = stat.S_IMODE(current.stat().st_mode)
-    if mode not in SUPPORTED_MODES:
-        raise ValueError(f"unsupported mode {mode:o} for {relative_path}; use 644 or 755")
-    data = current.read_bytes()
-    if re.search(rb"(?<![A-Za-z0-9_])/home/[^\s\"'`]+", data):
-        raise ValueError(f"component input contains an absolute home path: {relative_path}")
-    return data, mode
+def git_output(root, *args):
+    command = ["git", "--no-replace-objects", "-C", str(root), *args]
+    result = subprocess.run(command, capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.decode("utf-8", errors="replace").strip())
+    return result.stdout
+
+
+def read_input(root, entries, path):
+    entry = entries.get(path.encode("utf-8"))
+    if entry is None:
+        raise ValueError(f"missing component input: {path}")
+    mode, kind, object_id = entry
+    if kind != b"blob" or mode not in GIT_FILE_MODES:
+        raise ValueError(f"component input must be a regular Git file: {path}")
+    return git_output(root, "cat-file", "blob", object_id.decode("ascii")), GIT_FILE_MODES[mode]
 
 
 def manifest_for(root, source_commit):
     if not isinstance(source_commit, str) or not SOURCE_COMMIT.fullmatch(source_commit):
         raise ValueError("--source-commit must be a full lowercase 40-character Git commit")
-    metadata = load_metadata(root)
+    if git_output(root, "cat-file", "-t", source_commit).strip() != b"commit":
+        raise ValueError("--source-commit must identify a Git commit object")
+    # Read the tree and blobs directly so checkout contents and archive
+    # attributes cannot change the committed metadata, file bytes, or modes.
+    entries = {}
+    tree = git_output(root, "ls-tree", "-rz", "--full-tree", source_commit, "--", "components")
+    for entry in tree.split(b"\0")[:-1]:
+        object_info, path = entry.split(b"\t", 1)
+        entries[path] = object_info.split()
+    metadata_bytes, _ = read_input(root, entries, METADATA)
+    metadata = validate_metadata(json.loads(metadata_bytes.decode("utf-8")))
     records = []
     payloads = {}
     for spec in sorted(metadata["files"], key=lambda item: item["path"]):
-        data, mode = read_input(root, spec["path"])
-        payloads[spec["path"]] = data
+        path = spec["path"]
+        data, mode = read_input(root, entries, path)
+        if re.search(rb"(?<![A-Za-z0-9_])/home/[^\s\"'`]+", data):
+            raise ValueError(f"component input contains an absolute home path: {path}")
+        payloads[path] = data
         records.append({
-            "path": spec["path"],
+            "path": path,
             "module": spec["module"],
             "sha256": hashlib.sha256(data).hexdigest(),
             "mode": mode,
@@ -154,7 +164,7 @@ def build_archive(output, source_commit, root=ROOT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="new or empty output directory")
-    parser.add_argument("--source-commit", required=True, help="full 40-character source Git commit")
+    parser.add_argument("--source-commit", required=True, help="full Git commit SHA supplying the component inputs")
     args = parser.parse_args()
     try:
         archive, digest = build_archive(args.output, args.source_commit)

@@ -5,7 +5,6 @@ import io
 import json
 from pathlib import Path
 import stat
-import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -101,15 +100,7 @@ class ArchReferenceStageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.inputs = json.loads((ROOT / "tools/reference/history/inputs-0.3.1.json").read_text(encoding="utf-8"))
-        # Reproduce the published pin from its actual immutable tree. Current
-        # candidate bytes must never be mislabeled with a historic commit.
-        cls.release_tree = tempfile.TemporaryDirectory(prefix="niri-plus-release-tree-")
-        cls.addClassCleanup(cls.release_tree.cleanup)
-        archive = subprocess.run(["git", "archive", COMPONENT_COMMIT, "components"], cwd=ROOT,
-                                 check=True, capture_output=True).stdout
-        with tarfile.open(fileobj=io.BytesIO(archive)) as source:
-            source.extractall(cls.release_tree.name, filter="data")
-        cls.component_manifest, cls.component_payloads = builder.manifest_for(cls.release_tree.name, COMPONENT_COMMIT)
+        cls.component_manifest, cls.component_payloads = builder.manifest_for(ROOT, COMPONENT_COMMIT)
         cls.component_archive = builder.archive_bytes(cls.component_manifest, cls.component_payloads)
         cls.component_manifest_bytes = (json.dumps(cls.component_manifest, ensure_ascii=False, indent=2) + "\n").encode()
 
@@ -326,14 +317,8 @@ class CurrentPublishedReferenceTests(unittest.TestCase):
         self.assertNotIn("examples/notifications/reference.json", inputs["public_source"]["assets"])
         with tempfile.TemporaryDirectory(prefix="niri-plus-current-reference-") as temporary:
             base = Path(temporary)
-            code_tree = base / "code"
-            code_tree.mkdir()
             commit = inputs["components"]["source_commit"]
-            archived = subprocess.run(["git", "archive", commit, "components"], cwd=ROOT,
-                                      check=True, capture_output=True).stdout
-            with tarfile.open(fileobj=io.BytesIO(archived)) as source:
-                source.extractall(code_tree, filter="data")
-            manifest, payloads = builder.manifest_for(code_tree, commit)
+            manifest, payloads = builder.manifest_for(ROOT, commit)
             archive = builder.archive_bytes(manifest, payloads)
             self.assertEqual(hashlib.sha256(archive).hexdigest(), inputs["components"]["archive_sha256"])
             checked, files = stage.component_manifest(archive, inputs["components"])

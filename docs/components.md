@@ -125,6 +125,13 @@ All six actions execute after their cancellable countdown; Cancel or Escape
 returns directly to the desktop. The retained
 [manual suspend countdown](recipes/session.md#optional-suspend-countdown) remains available.
 
+[Components 0.11.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.11.0)
+add [optional lid-aware idle suspend](recipes/session.md#optional-battery-timeout-with-the-lid-closed)
+to `desktop-power`. The helper reads the closed-lid timeout from personal
+policy. Only that helper needs to be selected for this feature. Of the 50
+payloads, 47 match 0.10.0 unchanged and the two appearance updates match
+the 0.4.3 backport. The numbered install keeps its existing selection.
+
 Published [components 0.10.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.10.0) add the opt-in
 [Close All utility](recipes/desktop-utilities.md#optional-close-all): one
 desktop-wide window snapshot followed by ordinary close requests across all

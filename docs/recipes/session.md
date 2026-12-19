@@ -266,7 +266,7 @@ using both. The shorter utility-only example supplies just the Session setting.
 
 ## Install idle and battery wiring
 
-The frozen [desktop-power helper](../../examples/session/desktop-power) owns two
+The [desktop-power helper](../../examples/session/desktop-power) owns two
 independent services: [idle](../../examples/session/desktop-idle.service) and
 [battery warnings](../../examples/session/desktop-battery.service). It uses
 Python 3.11+, `swayidle`, Niri, systemd, UPower and `notify-send`. On Arch:
@@ -305,11 +305,11 @@ lock unit is started on demand; it is not enabled as a startup lock.
 ## Understand the policy transitions
 
 The helper checks system-battery/AC state every five seconds, ignoring USB
-peripheral batteries. A source change replaces only its swayidle child and
-registers the applicable AC or battery timers again. A timeout rechecks the
-power source before requesting suspend. Display-off and resume use Niri's own
-monitor power actions. Automatic lock timers and lock-before-suspend remain
-separate settings; manual locks use the independent lock service.
+peripheral batteries. By default a source change replaces its swayidle child
+and registers the applicable AC or battery timers again. A timeout rechecks
+the power source before requesting suspend. Display-off and resume use Niri's
+own monitor power actions. Automatic lock timers and lock-before-suspend remain
+separate settings. Manual locks use the independent lock service.
 
 Battery warnings read UPower's display device every thirty seconds. They alert
 once below the configured threshold while discharging and rearm after charging
@@ -317,12 +317,53 @@ or recovery above its hysteresis. They do not implement a critical-battery
 shutdown action. Missing batteries and unavailable readings are handled without
 inventing a percentage.
 
-[swayidle](https://github.com/swaywm/swayidle) handles compositor idle events and
-logind sleep coordination. Lid policy and other system sleep owners remain
-outside these user units. Inspect `systemd-inhibit --list` when investigating
-sleep inhibition; check actual browser playback/call behavior and a scheduled
-suspend/resume on the target host. A configured timer alone does not establish
-that every application's inhibition behavior has been accepted.
+[swayidle](https://github.com/swaywm/swayidle) handles compositor idle events
+and logind sleep coordination. Check actual browser playback, calls and a
+scheduled suspend/resume on the target host.
+
+### Optional battery timeout with the lid closed
+
+Components 0.11.0 add a separate closed-lid timeout. Review the existing
+system lid action first. If logind or another owner suspends immediately on
+close, it will act before this desktop timer. The helper leaves that system
+policy and Niri's handling of the internal panel alone.
+
+Use a logind-enabled swayidle, UPower, PyGObject with GIO (`python-gobject`
+on Arch) and a readable `/proc/acpi/button/lid/*/state`. For example, with
+`battery_suspend_timeout = 1800` already set in the full policy, add this
+line to `~/.config/desktop-session/power.toml` for ten minutes of closed-lid
+idle on battery.
+
+```toml
+battery_lid_closed_suspend_timeout = 600
+```
+
+An unreadable or ambiguous lid uses the ordinary battery timeout. Zero
+disables closed-lid suspend. Omit the key for the original single-timer
+setup. Restart only `desktop-idle.service` after changing the timers.
+
+The helper watches power and lid signals and rechecks the hardware before
+requesting suspend. A change or resume starts a fresh suspend interval.
+A second swayidle child measures that interval independently of display
+and lock timers. Desktop input and idle inhibitors can keep a closed laptop
+awake. Background jobs and SSH traffic alone do not establish desktop activity.
+
+To investigate an unexpected wake period, compare the user and system journals.
+
+```sh
+journalctl --user -u desktop-idle.service --since "12 hours ago" -o short-iso
+journalctl -u systemd-logind -u systemd-suspend.service --since "12 hours ago" -o short-iso
+```
+
+Look for the armed timeout, interruptions after at least a minute of
+closed-lid idle, logind inhibitor changes, suspend requests and resume.
+If the laptop stays awake on battery with the lid closed, the first
+`still-awake` entry follows the configured interval by about 30 seconds.
+Further entries are 15 minutes apart. They include a best-effort snapshot
+of logind blockers. Wayland inhibitors can remain anonymous, and a queued
+request alone does not prove the machine slept.
+
+### Power profiles
 
 Power profiles have a separate owner, `power-profiles-daemon`. Where installed,
 `powerprofilesctl list` and `powerprofilesctl get` inspect supported profiles and

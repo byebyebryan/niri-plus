@@ -1,11 +1,12 @@
 {
-  "version": "0.10.0",
+  "version": "0.11.0",
   "modules": {
     "desktop": {
       "prerequisites": [
         "Linux with a Wayland graphical session",
         "systemd --user for the reusable service units",
         "Python 3.11 or newer for the Python helpers",
+        "For opt-in lid-aware idle suspend: PyGObject with GIO, swayidle with logind support, UPower and a readable Linux ACPI lid state",
         "For opt-in Close All: Niri IPC with windows and close-window --id; the captured graphical session's owned NIRI_SOCKET",
         "Rofi 2.0 for direct Network, Audio and Bluetooth controls",
         "PyGObject with NetworkManager/libnm and libsecret introspection for Network; BlueZ D-Bus for Bluetooth",

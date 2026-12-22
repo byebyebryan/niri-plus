@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 
 const output = path.resolve(process.argv[2] || "dist");
 const prefix = "/niri-plus/";
-const routes = ["", "tour/", "tour/earlier/", "design/", "design/contrast/", "architecture/", "components/", "setup/", "setup/agent/", "recipes/notifications/", "recipes/clipboard/", "recipes/session/", "recipes/away-mode/", "recipes/terminal/", "recipes/desktop-utilities/", "recipes/rofi-controls/", "recipes/appearance/", "recipes/displays/", "recipes/login/", "recipes/hardware-feedback/", "recipes/input/", "recipes/files/", "reference/"];
+const routes = ["", "tour/", "tour/earlier/", "design/", "design/contrast/", "design/rofi-controls/", "architecture/", "components/", "setup/", "setup/agent/", "recipes/notifications/", "recipes/clipboard/", "recipes/session/", "recipes/away-mode/", "recipes/terminal/", "recipes/desktop-utilities/", "recipes/rofi-controls/", "recipes/appearance/", "recipes/displays/", "recipes/login/", "recipes/hardware-feedback/", "recipes/input/", "recipes/files/", "reference/"];
 const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".mp4": "video/mp4", ".svg": "image/svg+xml", ".json": "application/json", ".woff2": "font/woff2" };
 
 function parseByteRange(header, size) {
@@ -86,11 +86,15 @@ try {
       assert.equal(await page.locator('a[href]').evaluateAll((links) => links.filter((link) => new URL(link.href).pathname.endsWith('/niri-plus/story/')).length), 0, 'retired Story links must stay out of the site');
       checks += 7;
       if (route === "") {
+        await page.evaluate(() => document.fonts.ready);
+        const requestedCjk = await page.evaluate(() => performance.getEntriesByType("resource")
+          .some((entry) => new URL(entry.name).pathname.endsWith("/fonts/source-han.woff2")));
+        assert.equal(requestedCjk, false, "English homepage arrows should not download the CJK font");
         const workflows = page.locator(".workflow-section");
         assert.equal(await workflows.locator(".workflow-row").count(), 4);
         assert.match(await workflows.locator('a[href$="tour/#information-when-i-want-it"] h3').innerText(), /Information, when I want it\./);
         assert.equal(await page.locator(".workflow-section + section").getAttribute("aria-labelledby"), "identity-title");
-        checks += 3;
+        checks += 4;
         if (process.env.NIRI_SCREENSHOTS) {
           await fs.mkdir(process.env.NIRI_SCREENSHOTS, { recursive: true });
           await workflows.screenshot({ path: path.join(process.env.NIRI_SCREENSHOTS, `homepage-workflows-${width}.png`) });
@@ -326,7 +330,11 @@ try {
   assert.equal(await page.locator(".ansi-reference-grid [role=listitem]").count(), 16);
   assert.ok(await page.evaluate(() => document.fonts.check('14px "Noto Sans"')));
   assert.ok(await page.evaluate(() => document.fonts.check('14px "MesloLGS Nerd Font"')));
-  checks += 17;
+  assert.ok(await page.evaluate(async () => {
+    const faces = await document.fonts.load('14px "Source Han Sans CN"', "中英混排");
+    return faces.length > 0 && faces.every((face) => face.status === "loaded");
+  }), "The design page still needs Source Han for Chinese text");
+  checks += 18;
   await page.locator('[data-surface-button="launch"]').click();
   const filter = page.getByLabel("Filter sample windows");
   await filter.fill("claude");

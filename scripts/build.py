@@ -1152,6 +1152,10 @@ def build(output, portable=False):
     examples = json.loads((ROOT / "examples/manifest.json").read_text())
     generated = {"data/identity.json": json.dumps(identity, indent=2) + "\n", "data/contrast-study.json": json.dumps(contrast_study(), indent=2) + "\n", "assets/identity.css": identity_css(identity), "examples/kitty/neutral-slate.conf": kitty_fragment(identity), "examples/manifest.json": json.dumps(examples, indent=2) + "\n", "assets/fonts/provenance.json": json.dumps({"files": [item for item in fonts["files"] if item["path"] in FONT_ASSETS]}, indent=2) + "\n"}
     generated["setup/agent.md"] = agent_markdown()
+    # The standalone illustration is also opened directly from the source tree.
+    # The published site puts design/assets/fonts at assets/fonts instead.
+    illustration = "design/rofi-controls/index.html"
+    generated[illustration] = (ROOT / illustration).read_text().replace("../assets/fonts/", "../../assets/fonts/")
     for name in public_files():
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)

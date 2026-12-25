@@ -54,11 +54,10 @@ panels; the specimens use a flat background so desktop content behind them does
 not bias the comparison. A native translucent-overlay comparison remains useful.
 
 For the terminal, compare Balanced+ and Rich against the unchanged endpoints.
-The original muted-on-black palette remains in the preceding reports and
-source baseline. Check Zsh, Git diffs,
-tmux, SSH, agent output, and full-screen
-tools. Faint attributes, entries 16–255, explicit RGB, and application-owned
-backgrounds need their own checks. Browser font rendering and screenshots cannot
+The source baseline preserves the original muted-on-black palette. Check
+Zsh, Git diffs, tmux, SSH, agent output, and full-screen tools. Faint attributes,
+entries 16–255, explicit RGB, and application-owned backgrounds need their
+own checks. Browser font rendering and screenshots cannot
 settle how this feels on Carbon and Starship's OLED monitors.
 
 The selected values are promoted into the canonical identity and appearance
@@ -67,10 +66,12 @@ separately; comparison controls never apply a desktop theme.
 
 ## Source and earlier comparisons
 
+The first study explored Clear Blue as a shared accent. Later comparisons
+separated the desktop and terminal palettes. On black, the original terminal
+colors looked muted. I tried Balanced and Vivid, then added Balanced+ and
+Rich between them. You can compare all four above.
+
 - [Study values and calculated contrast pairs](../../data/contrast-study.json).
 - [Current selected identity](../../design/identity.json).
-- [Balanced terminal comparison](http://starship:8787/reports/376a029fc8312346709e56932645850827798d0eebb36460b9e601383130d10d/design/contrast/): the original-on-black, Balanced, and Vivid specimens before the two intermediate samples.
-- [First desktop/terminal comparison](http://starship:8787/reports/f3e6bea2450fd01eb9e567a1413ad47b4a89fc9a988cb9a2b6049371b3b75990/design/contrast/): the preceding grey, black-only, and vivid specimens, before the balanced refinement.
-- [Earlier accent comparison](http://starship:8787/reports/0dabd4987bc03a94302f2501b0aabc998312ad3bea50bb47bd458f814925a52d/): the preceding Clear Blue decision, before the desktop/terminal split.
 - [Font provenance and licenses](../../assets/fonts/provenance.json).
 - [Control and state contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html). The calculated pairs are design aids, not a native accessibility conformance result.

@@ -637,6 +637,33 @@ class BuildContracts(unittest.TestCase):
         self.assertEqual(inputs["identity"]["sha256"], reference["identity_sha256"])
         self.assertEqual(inputs["public_source"]["commit"], reference["public_source_commit"])
 
+    def test_public_pages_reject_private_report_links(self):
+        builder.build(self.output)
+        path = self.output / "design/contrast/index.html"
+        path.write_text(path.read_text().replace(
+            "</main>", '<a href="http://workstation:8787/reports/old/">Earlier study</a></main>'
+        ))
+        with self.assertRaisesRegex(ValueError, "non-public link host"):
+            builder.validate(self.output)
+
+    def test_public_setup_markdown_rejects_internal_links(self):
+        builder.build(self.output)
+        page = self.output / "setup/agent.md"
+        text = page.read_text() + "\n[Study](//desk.local/earlier/)\n"
+        page.write_text(text)
+        with patch.object(builder, "agent_markdown", return_value=text):
+            with self.assertRaisesRegex(ValueError, "non-public link host"):
+                builder.validate(self.output)
+
+    def test_link_hosts_are_checked_without_dns(self):
+        for target in ("//desk.local./file", "http://localhost:8000", "http://192.168.1.2/",
+                       "http://[::1]/", "https://WORKSTATION./", "file:///tmp/preview.html"):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                builder.public_url("setup/agent.md", target)
+        for target in ("../reference/", "#terminal", "https://github.com/byebyebryan/niri-plus"):
+            with self.subTest(target=target):
+                self.assertEqual(builder.public_url("setup/agent.md", target).scheme, "https")
+
     def test_broken_local_anchor_is_rejected(self):
         builder.build(self.output)
         page = self.output / "index.html"

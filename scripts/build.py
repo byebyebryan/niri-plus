@@ -9,6 +9,7 @@ from fractions import Fraction
 import hashlib
 from html import escape
 from html.parser import HTMLParser
+from ipaddress import ip_address
 import json
 from pathlib import Path, PurePosixPath
 import posixpath
@@ -1056,6 +1057,22 @@ class Page(HTMLParser):
             raise ValueError("image is missing alt text")
 
 
+def public_url(page, target):
+    """Reject links that only work on the author's computer or home network."""
+    url = urlsplit(urljoin(SITE + page, target))
+    if url.scheme == "file":
+        raise ValueError(f"{page}: local file link")
+    if url.scheme in {"http", "https"}:
+        host = unquote(url.hostname or "").lower().rstrip(".")
+        try:
+            local = not ip_address(host).is_global
+        except ValueError:
+            local = "." not in host or host.endswith((".localhost", ".local", ".lan", ".home.arpa"))
+        if local:
+            raise ValueError(f"{page}: non-public link host {host!r}")
+    return url
+
+
 def validate(output):
     validate_desktop_demo_sources()
     inventory = {"index.html", *(route + "index.html" for route in (*PAGES, *REDIRECTS)), *public_files(), "sitemap.xml", ".nojekyll"}
@@ -1075,7 +1092,7 @@ def validate(output):
             if page.refreshes != [f"0; url={relative}"] or page.robots != ["noindex"]:
                 raise ValueError(f"{name}: invalid retired-page redirect")
         for target in page.links:
-            url = urlsplit(urljoin(SITE + route, target))
+            url = public_url(route, target)
             if url.netloc != urlsplit(SITE).netloc or not url.path.startswith(BASE):
                 continue
             dest = unquote(url.path[len(BASE):])
@@ -1098,19 +1115,18 @@ def validate(output):
         raise ValueError("public contrast study differs from source")
     if (output / "assets/identity.css").read_text() != identity_css(identity) or (output / "examples/kitty/neutral-slate.conf").read_text() != kitty_fragment(identity):
         raise ValueError("generated appearance differs from identity source")
-    if (output / "setup/agent.md").read_text() != agent_markdown():
-        raise ValueError("agent Markdown differs from its detailed source")
-    for name in sorted(PUBLIC_LOCAL_DOCS):
+    for name in sorted(PUBLIC_LOCAL_DOCS | {"setup/agent.md"}):
         if not name.endswith(".md"):
             continue
         text = (output / name).read_text()
-        if text != public_markdown(name, name, repository_links=True):
+        expected = agent_markdown() if name == "setup/agent.md" else public_markdown(name, name, repository_links=True)
+        if text != expected:
             raise ValueError(f"public Markdown differs from source: {name}")
         for token in MarkdownIt("commonmark").enable("table").parse(text):
             for child in token.children or []:
-                if child.type != "link_open":
+                if child.type not in {"link_open", "image"}:
                     continue
-                url = urlsplit(urljoin(SITE + name, child.attrGet("href")))
+                url = public_url(name, child.attrGet("src" if child.type == "image" else "href"))
                 if url.netloc != urlsplit(SITE).netloc or not url.path.startswith(BASE):
                     continue
                 dest = unquote(url.path[len(BASE):])

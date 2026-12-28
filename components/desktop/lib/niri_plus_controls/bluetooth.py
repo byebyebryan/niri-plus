@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -225,22 +226,27 @@ class BluetoothBackend:
                 identity = [owner, path, properties.get("Address")]
                 ref = TargetRef("bluetooth-adapter", _digest(identity))
                 adapter_refs[path] = ref
+                powered = properties.get("Powered")
                 connected = sorted(
                     str(interfaces[DEVICE].get("Alias") or interfaces[DEVICE].get("Address") or "Device")
                     for interfaces in objects.values() if DEVICE in interfaces
                     and interfaces[DEVICE].get("Adapter") == path and interfaces[DEVICE].get("Connected") is True
-                )
-                powered = properties.get("Powered")
+                ) if powered is True else []
                 title = str(properties.get("Alias") or properties.get("Name") or path.rsplit("/", 1)[-1])
                 impact = _digest([owner, path, sorted(
                     p for p, interfaces in objects.items() if DEVICE in interfaces
                     and interfaces[DEVICE].get("Adapter") == path and interfaces[DEVICE].get("Connected") is True
                 )])
                 state = {"powered": powered if type(powered) is bool else None, "adapter": path.rsplit("/", 1)[-1],
-                         "connected_devices": ", ".join(connected) or "None", "impact": impact,
+                         "connected_devices": (", ".join(connected) or ("None" if type(powered) is bool else "Unknown"))[:512],
+                         "impact": impact,
                          "scanning_owned": ref in self._discoveries}
                 power_label = "Powered on" if powered is True else "Powered off" if powered is False else "Power unknown"
-                summary = f"{state['adapter']} · {power_label} · {len(connected)} connected"
+                summary = f"{state['adapter']} · {power_label}"
+                if powered is True:
+                    summary += f" · {len(connected)} connected"
+                elif powered is False:
+                    summary += " · Power controls"
                 target = TargetSnapshot(ref, title[:4096], summary, Availability.AVAILABLE if type(powered) is bool else Availability.UNKNOWN,
                                         _digest([identity, state]), status="Adapter", state=state,
                                         filter_terms=(state["adapter"], "adapter", "power"), facts=(
@@ -260,13 +266,17 @@ class BluetoothBackend:
                 devices.add(ref)
                 paired, connected, trusted = (properties.get(key) if type(properties.get(key)) is bool else None for key in ("Paired", "Connected", "Trusted"))
                 adapter_ref = adapter_refs[adapter_path]
+                powered = adapters[adapter_path].get("Powered")
+                if powered is not True:
+                    if paired is False:
+                        continue
+                    connected = False if powered is False else None
                 if paired is False and connected is False:
                     scan = self._discoveries.get(adapter_ref)
                     sighting = self._seen.get(ref)
                     fresh = scan and (ref not in scan.baseline or path in scan.advertised)
                     if not fresh and (not sighting or sighting.adapter != adapter_ref):
                         continue
-                powered = adapters[adapter_path].get("Powered")
                 raw_battery = interfaces.get(BATTERY, {}).get("Percentage")
                 battery = int(raw_battery) if connected and type(raw_battery) is int and 0 <= raw_battery <= 100 else None
                 title = str(properties.get("Alias") or properties.get("Name") or properties.get("Address") or "Bluetooth device")
@@ -275,10 +285,17 @@ class BluetoothBackend:
                     "Paired" if connected is True and paired is True else "Disconnected" if connected is False else "Connection state unknown" if connected is None else "Not paired",
                     f"{battery}% battery" if battery is not None else "Battery unknown",
                 ])
-                state = {"connected": connected, "paired": paired, "trusted": trusted,
+                address = str(properties.get("Address") or "Unknown")
+                if powered is False:
+                    summary = f"Adapter off · {adapter_path.rsplit('/', 1)[-1]}"
+                elif powered is not True:
+                    summary = f"Adapter power unknown · {adapter_path.rsplit('/', 1)[-1]}"
+                elif len(adapters) > 1:
+                    summary += f" · {adapter_path.rsplit('/', 1)[-1]}"
+                state = {"connected": connected, "paired": paired, "trusted": trusted, "address": address,
                          "battery_percent": battery, "adapter": adapter_path.rsplit("/", 1)[-1], "powered": powered}
                 facts = (
-                    DetailFact("Address", str(properties.get("Address") or "Unknown")),
+                    DetailFact("Address", address),
                     DetailFact("Adapter", state["adapter"]), DetailFact("Connection", "Connected" if connected is True else "Disconnected" if connected is False else "Unknown"),
                     DetailFact("Pairing", "Paired" if paired is True else "Not paired" if paired is False else "Unknown"),
                     DetailFact("Trust", "Trusted" if trusted is True else "Not trusted" if trusted is False else "Unknown"),
@@ -286,8 +303,8 @@ class BluetoothBackend:
                 )
                 target = TargetSnapshot(ref, title[:4096], summary,
                                         Availability.UNKNOWN if any(value is None for value in (powered, paired, connected, trusted)) else Availability.AVAILABLE if powered else Availability.UNAVAILABLE,
-                                        _digest([identity, state]), status=status, active=connected is True,
-                                        filter_terms=(state["adapter"], "paired" if paired else "unpaired", "connected" if connected else "disconnected"),
+                                        _digest([identity, title, state]), status=status, active=connected is True,
+                                        filter_terms=(state["adapter"], address, "paired" if paired else "unpaired", status),
                                         state=state, facts=facts)
                 records[ref] = _Record(target, owner, path, adapter_path, properties)
                 if paired is False and connected is False:
@@ -310,16 +327,38 @@ class BluetoothBackend:
                     visible.append(TargetSnapshot(
                         ref, last.title, f"Last seen on {name} · Use Find devices to search again",
                         Availability.UNAVAILABLE, _digest([last.revision, "absent"]), status="Unavailable",
-                        filter_terms=(name, "last seen"), state={"adapter": name},
+                        filter_terms=(name, "last seen"), state={"adapter": name, "address": last.state["address"]},
                         facts=tuple(f for f in last.facts if f.label in {"Address", "Adapter"}),
                     ))
+            names = Counter(" ".join(t.title.casefold().split()) for t in visible)
+            for index, target in enumerate(visible):
+                if names[" ".join(target.title.casefold().split())] > 1:
+                    adapter = str(target.state["adapter"])
+                    suffix = str(target.state.get("address") or adapter)
+                    if len(adapters) > 1 and suffix != adapter:
+                        suffix += f" · {adapter}"
+                    visible[index] = replace(target, title=f"{target.title[:128]} · {suffix}")
+                    if target.ref in records:
+                        records[target.ref].target = visible[index]
             # A fresh Rofi process starts on row zero. Keep discoveries at the
             # top until the next search or pairing, even with many saved devices.
             targets = tuple(sorted(visible, key=lambda t: (
-                t.ref not in self._seen, t.ref not in records, t.ref.kind == "bluetooth-adapter",
-                not t.active, t.title.casefold(), t.ref.stable_id)))
+                t.ref not in self._seen, t.ref not in records, not t.active,
+                not (t.ref.kind == "bluetooth-adapter" and t.state["powered"] is not True),
+                t.availability != Availability.AVAILABLE, t.ref.kind == "bluetooth-adapter",
+                t.title.casefold(), t.ref.stable_id)))
+            states = [t.state for t in targets if t.ref.kind == "bluetooth-adapter"]
+            powered = [s["adapter"] for s in states if s["powered"] is True]
+            if not states:
+                notice = "No Bluetooth adapter"
+            elif powered:
+                notice = f"Bluetooth on · {', '.join(powered)} · {sum(t.active for t in targets)} connected"
+            elif any(s["powered"] is None for s in states):
+                notice = "Bluetooth power unknown · Alt+R to refresh"
+            else:
+                notice = "Bluetooth off · Open an adapter to turn it on"
             return InventorySnapshot(Utility.BLUETOOTH, _digest([t.revision for t in targets]), datetime.now(timezone.utc).isoformat(), targets,
-                                     "No Bluetooth adapter" if not adapters else "Pairing, connection and trust are independent. Refresh reads current devices.")
+                                     notice[:1024])
 
     def snapshot(self, utility=Utility.BLUETOOTH):
         if utility != Utility.BLUETOOTH:

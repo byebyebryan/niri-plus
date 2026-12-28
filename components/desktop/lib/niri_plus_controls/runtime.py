@@ -473,6 +473,10 @@ def _run_controller(
     env = dict(base_env)
     env["NIRI_PLUS_CONTROLS_SOCKET"] = str(lease.socket_path)
     dispatcher = str(_dispatcher_path())
+    sizing = (f"listview {{ lines: {_output_rows(base_env)}; scrollbar: true; }} "
+              "scrollbar { handle-width: 4px; handle-color: @dms-outline; }")
+    if utility == Utility.NETWORK:
+        sizing += ' entry { placeholder: "Search networks and adapters"; }'
     command = [
         rofi,
         "-show", "controls",
@@ -490,8 +494,7 @@ def _run_controller(
         "-kb-move-char-forward", "Control+f",
         "-kb-move-char-back", "Control+b",
         "-theme", str(theme),
-        "-theme-str", f"listview {{ lines: {_output_rows(base_env)}; scrollbar: true; }} "
-                      "scrollbar { handle-width: 4px; handle-color: @dms-outline; }",
+        "-theme-str", sizing,
     ]
     if utility in {Utility.NETWORK, Utility.BLUETOOTH}:
         # Fixed inventory order plus fuzzy metadata can put unrelated devices

@@ -138,6 +138,9 @@ class InventorySnapshot:
     observed_at: str
     targets: tuple[TargetSnapshot, ...]
     notice: str = ""
+    # Retain native targets for exact lookups even when another row includes
+    # all their information, e.g. a saved profile with a nearby access point.
+    represented: frozenset[TargetRef] = frozenset()
 
     def __post_init__(self) -> None:
         _bounded_text(self.revision, "inventory revision", 256)
@@ -147,11 +150,17 @@ class InventorySnapshot:
         refs = [target.ref for target in self.targets]
         if len(refs) != len(set(refs)):
             raise ValueError("inventory target identities must be unique")
+        if not self.represented.issubset(refs):
+            raise ValueError("represented targets must belong to this inventory")
         if self.notice:
             _bounded_text(self.notice, "inventory notice", 1024)
 
     def find(self, ref: TargetRef) -> TargetSnapshot | None:
         return next((target for target in self.targets if target.ref == ref), None)
+
+    @property
+    def entries(self) -> tuple[TargetSnapshot, ...]:
+        return tuple(t for t in self.targets if t.ref not in self.represented)
 
 
 @dataclass(frozen=True, slots=True)

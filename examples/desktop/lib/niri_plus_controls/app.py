@@ -10,6 +10,7 @@ import uuid
 from typing import Callable, Mapping, Sequence
 
 from .appearance import ControlsAppearance
+from .inventory import SAVED, PickerInventory
 from .model import (
     ActionKind,
     ActionSpec,
@@ -63,6 +64,7 @@ PENDING_BLUETOOTH_ACTIONS = (
 
 class Page(StrEnum):
     LIST = "list"
+    SAVED = "saved"
     TARGET = "target"
     ADJUST = "adjust"
     DETAILS = "details"
@@ -199,6 +201,7 @@ class ControlsApp:
         self.advanced_available = advanced_available
         self.launch_advanced = False
         self._inventory: InventorySnapshot | None = None
+        self._lists = PickerInventory(())
         self._targets: dict[TargetRef, TargetSnapshot] = {}
         self._actions: dict[TargetRef, tuple[ActionSpec, ...]] = {}
         self._wifi_scans: dict[TargetRef, PendingRef] = {}
@@ -246,6 +249,7 @@ class ControlsApp:
 
     def _refresh_inventory(self) -> InventorySnapshot:
         self._inventory = self.backend.snapshot(self.utility)
+        self._lists = PickerInventory.from_snapshot(self._inventory)
         self._targets = {item.ref: item for item in self._inventory.targets}
         self._actions.clear()
         return self._inventory
@@ -262,10 +266,10 @@ class ControlsApp:
             self._actions.pop(ref, None)
         return target
 
-    def _list_targets(self) -> tuple[TargetSnapshot, ...]:
+    def _list_targets(self, page: Page = Page.LIST) -> tuple[TargetSnapshot, ...]:
         if self._inventory is None:
             self._refresh_inventory()
-        return self._inventory.targets if self._inventory else ()
+        return self._lists.saved if page == Page.SAVED else self._lists.main
 
     @staticmethod
     def _neighbors(targets: Sequence[TargetSnapshot], ref: TargetRef) -> tuple[TargetRef | None, TargetRef | None]:
@@ -277,7 +281,7 @@ class ControlsApp:
         return previous, following
 
     def _rows_action_set(self, state: UIState, target: TargetSnapshot | None) -> tuple[ActionSpec, ...]:
-        if state.page == Page.LIST:
+        if state.page in {Page.LIST, Page.SAVED}:
             return LIST_ACTIONS
         if state.page == Page.TARGET:
             if target is None:
@@ -343,10 +347,15 @@ class ControlsApp:
         selected: tuple[str, Mapping[str, object]] | None = None,
     ) -> RofiFrame:
         self._resume_state = state
-        if state.page == Page.LIST:
-            targets = self._list_targets()
+        if state.page in {Page.LIST, Page.SAVED}:
+            targets = self._list_targets(state.page)
             rows = [row_for_target(target, self.appearance) for target in targets]
-            if not rows:
+            if state.page == Page.SAVED:
+                rows = [replace(row, meta=f"Saved networks {row.meta}") for row in rows]
+                rows.append(self._back_row(None, "Return to Network"))
+            elif self._lists.saved_search and (index := self._find_index(targets, SAVED)) is not None:
+                rows[index] = replace(rows[index], meta=f"{rows[index].meta} {self._lists.saved_search}")
+            elif not rows:
                 rows = [
                     RofiRow(
                         text="No devices available",
@@ -356,9 +365,11 @@ class ControlsApp:
                         selectable=False,
                     )
                 ]
-            if self.advanced_available:
-                rows.append(RofiRow("Advanced settings", "Advanced settings\n<span size=\"smaller\">Open the native recovery/settings tool</span>",
-                                    {"schema_version": 1, "row": "advanced"}, meta="advanced settings recovery"))
+            if self.advanced_available and state.page == Page.LIST:
+                tool = {Utility.NETWORK: "NetworkManager connection editor", Utility.BLUETOOTH: "bluetoothctl in Kitty",
+                        Utility.AUDIO: "pavucontrol"}[self.utility]
+                rows.append(RofiRow("Advanced settings", f"Advanced settings\n<span size=\"smaller\">Open {tool}</span>",
+                                    {"schema_version": 1, "row": "advanced"}, meta=f"{tool} advanced settings recovery"))
             selected_ref = self._selected_target(selected)
             if selected_ref is None and state.return_target is not None:
                 selected_ref = state.return_target
@@ -368,12 +379,16 @@ class ControlsApp:
             actions, state = self._active_action(state, None)
             self._resume_state = state
             context = self._inventory.notice if self._inventory else ""
+            if state.page == Page.SAVED:
+                context = "Saved Wi-Fi profiles · Open a profile for its current options" if targets else "No saved Wi-Fi profiles"
             if not context:
                 noun = "entries" if self.utility == Utility.NETWORK else "devices"
-                context = f"{len(targets)} {noun} · refresh with Alt+R"
+                context = f"{len(targets)} {noun}"
+            if "Alt+R" not in context:
+                context += " · Alt+R to refresh"
             message = message_for_actions(actions, state.action_id, context, state.notice, self.appearance)
             return RofiFrame(
-                prompt=self._prompt(state),
+                prompt=self._prompt(state, suffix="Saved networks" if state.page == Page.SAVED else ""),
                 message=message,
                 state=state.payload(),
                 rows=rows,
@@ -386,7 +401,7 @@ class ControlsApp:
         if state.target and target is None and state.page not in {Page.PENDING, Page.AUTH_CONFIRM}:
             # Never leave a stale operation or decision on a vanished target.
             # Keep the opaque ref for Refresh and the return location for Back.
-            state = replace(state, page=Page.DETAILS, action_id="back", return_page=Page.LIST,
+            state = replace(state, page=Page.DETAILS, action_id="back", return_page=state.parent_page or Page.LIST,
                             pending=None, pending_action="", pending_parameters={}, confirmation="",
                             visible_action_label="Back", visible_action_parameters={},
                             notice="Target unavailable. Refresh with Alt+R or return to the list.")
@@ -505,47 +520,38 @@ class ControlsApp:
         )
 
     def _accept(self, state: UIState, selected: tuple[str, Mapping[str, object]] | None) -> str | None:
-        if state.page == Page.LIST:
-            if selected and selected[0] == "advanced" and self.advanced_available:
+        if state.page in {Page.LIST, Page.SAVED}:
+            if state.page == Page.SAVED and selected and selected[0] == "back":
+                return self._return_to_parent(replace(state, return_target=SAVED, notice=""))
+            if state.page == Page.LIST and selected and selected[0] == "advanced" and self.advanced_available:
                 if state.action_id == "details":
                     return self._render(replace(state, notice="Advanced opens the existing native editor or recovery tool; it does not alter state by opening this menu.")).render()
                 self.launch_advanced = True
                 return None
-            ref = self._selected_target(selected)
-            if ref is None:
+            entry = self._selected_target(selected)
+            targets = self._list_targets(state.page)
+            if entry is None or self._find_index(targets, entry) is None:
                 return self._render(replace(state, notice="Select a listed device or connection first.")).render()
+            if entry == SAVED:
+                return self._render(replace(state, page=Page.SAVED, return_target=None, notice="",
+                                            return_previous=None, return_next=None)).render()
+            ref = self._lists.discovery.get(entry, entry)
             target = self._target(ref, fresh=True)
             if target is None:
                 self._refresh_inventory()
                 return self._render(replace(state, notice="That item disappeared; the inventory was refreshed."), selected=selected).render()
-            targets = self._list_targets()
-            previous, following = self._neighbors(targets, ref)
+            previous, following = self._neighbors(targets, entry)
+            state = replace(state, target=ref, parent_page=state.page, return_target=entry,
+                            return_previous=previous, return_next=following, notice="")
             if state.action_id == "details":
-                state = replace(
-                    state,
-                    page=Page.DETAILS,
-                    target=ref,
-                    parent_page=Page.LIST,
-                    return_page=Page.LIST,
-                    return_target=ref,
-                    return_previous=previous,
-                    return_next=following,
-                    notice="",
-                )
-            else:
-                state = replace(
-                    state,
-                    page=Page.TARGET,
-                    target=ref,
-                    parent_page=Page.LIST,
-                    return_page=None,
-                    return_target=ref,
-                    return_previous=previous,
-                    return_next=following,
-                    action_id="details",
-                    notice="",
-                )
-            return self._render(state, selected=selected).render()
+                return self._render(replace(state, page=Page.DETAILS, return_page=state.page)).render()
+            state = replace(state, page=Page.TARGET, return_page=None, action_id="details")
+            if entry in self._lists.discovery:
+                action = next((a for a in self._actions[ref] if a.action_id == "start-discovery" and a.enabled), None)
+                if not action or target.state.get("powered") is not True:
+                    return self._render(replace(state, notice="This adapter cannot search right now.")).render()
+                return self._submit(state, action, target.revision)
+            return self._render(state).render()
 
         if state.page in {Page.TARGET, Page.ADJUST}:
             ref = self._selected_target(selected)
@@ -763,7 +769,7 @@ class ControlsApp:
             if not self._reviewed_action(state):
                 return self._return_to_parent(replace(state, notice="State changed. Review the updated action."))
             return self._render(replace(state, notice="Target state refreshed.")).render()
-        if state.page == Page.LIST:
+        if state.page in {Page.LIST, Page.SAVED}:
             self._refresh_inventory()
             notice = self._scan_selected_adapter(self._selected_target(selected))
             if notice:
@@ -890,7 +896,7 @@ class ControlsApp:
                 )
             ).render()
         self._refresh_inventory()
-        targets = self._inventory.targets if self._inventory else ()
+        targets = self._list_targets(parent)
         return_ref = state.return_target
         if return_ref not in {item.ref for item in targets}:
             return_ref = next((ref for ref in (state.return_next, state.return_previous) if ref and ref in {item.ref for item in targets}), None)
@@ -901,7 +907,7 @@ class ControlsApp:
             return_ref = targets[0].ref
         state = replace(
             state,
-            page=Page.LIST,
+            page=parent,
             return_target=return_ref,
             action_id="open",
             target=None,
@@ -966,7 +972,11 @@ class ControlsApp:
             return state.notice or "Request submitted; status is still pending."
         if target is None:
             return "Target state is unavailable"
-        return " · ".join(dict.fromkeys(term for term in (*target.status.split(" · "), *target.summary.split(" · ")) if term))
+        context = " · ".join(dict.fromkeys(term for term in (*target.status.split(" · "), *target.summary.split(" · ")) if term))
+        if self.utility == Utility.NETWORK and target.state.get("security") == "advanced" and not target.active:
+            hint = "Open nm-connection-editor from Advanced settings" if self.advanced_available else "Requires nm-connection-editor"
+            context += f" · {hint}"
+        return context
 
     def _prompt(self, state: UIState, target: TargetSnapshot | None = None, suffix: str = "") -> str:
         title = {

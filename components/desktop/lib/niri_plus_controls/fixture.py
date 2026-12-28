@@ -91,7 +91,7 @@ class FixtureBackend(ControlsBackend):
                     filter_terms=("wlan1", "wpa3", "42%"),
                 ),
                 _Record(
-                    TargetRef("profile", "nm:uuid:guest-unavailable"),
+                    TargetRef("wifi-profile", "nm:uuid:guest-unavailable"),
                     "Guest",
                     "profile",
                     {"connected": False, "adapter": "wlan0", "security": "Open", "saved": True},
@@ -183,7 +183,7 @@ class FixtureBackend(ControlsBackend):
                     TargetRef("bluetooth-adapter", "bluez:/org/bluez/hci0"),
                     "Bluetooth adapter hci0",
                     "bluetooth-adapter",
-                    {"powered": True, "connected_devices": "Headphones"},
+                    {"powered": True, "adapter": "hci0", "connected_devices": "Headphones"},
                     status="Powered on · 1 connected device",
                     details={"Adapter": "hci0", "Powered": "Yes", "Connected devices": "Headphones"},
                     filter_terms=("adapter", "power", "hci0"),
@@ -203,7 +203,7 @@ class FixtureBackend(ControlsBackend):
         state = record.state
         if record.kind == "connection":
             return f"Wi-Fi · {state['adapter']} · {state['security']}"
-        if record.kind == "access-point":
+        if record.kind in {"access-point", "device"}:
             saved = "Saved · " if state.get("saved") else ""
             suffix = "Connected" if state.get("connected") else f"{state['signal']}%"
             return f"{saved}{state['adapter']} · {state['security']} · {suffix}"
@@ -368,15 +368,14 @@ class FixtureBackend(ControlsBackend):
             return tuple(actions)
         if record.kind == "bluetooth-adapter":
             powered = bool(record.state.get("powered"))
-            return (
-                ActionSpec(
-                    "set-adapter-power",
-                    "Turn Bluetooth off" if powered else "Turn Bluetooth on",
-                    ActionKind.CONFIRM if powered else ActionKind.OPERATION,
-                    parameters={"desired_on": not powered},
-                    confirmation="Turn off adapter hci0? Headphones will disconnect; pairings stay.",
-                ),
+            power = ActionSpec(
+                "set-adapter-power",
+                "Turn Bluetooth off" if powered else "Turn Bluetooth on",
+                ActionKind.CONFIRM if powered else ActionKind.OPERATION,
+                parameters={"desired_on": not powered},
+                confirmation="Turn off adapter hci0? Headphones will disconnect; pairings stay.",
             )
+            return (power, ActionSpec("start-discovery", "Find devices", ActionKind.OPERATION)) if powered else (power,)
         connected = bool(record.state.get("connected"))
         return (
             ActionSpec(
@@ -467,6 +466,8 @@ class FixtureBackend(ControlsBackend):
                 pending=pending,
                 secret_prompt=f"Password for {record.title}",
             )
+        if action == "start-discovery" and record.kind == "bluetooth-adapter" and record.state.get("powered"):
+            return OperationResult(ResultKind.COMPLETE, "Fixture search complete", self._snapshot_target(record))
         if action == "set-device-connection":
             desired = parameters.get("desired_connected")
             if type(desired) is not bool:

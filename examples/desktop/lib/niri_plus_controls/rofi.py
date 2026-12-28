@@ -136,7 +136,8 @@ class RofiFrame:
             headers.append(_option("delim", r"\x1e"))
         # Preserve the inventory query for Back. It must never hide an action,
         # a confirmation or a fact on the intervening pages.
-        row_records = [_render_row(row, permanent=not self.filter_rows) for row in self.rows]
+        row_records = [_render_row(row, permanent=not self.filter_rows or row.info.get("row") == "back")
+                       for row in self.rows]
         if self.initial:
             # Rofi reads script headers one per line. The delim header switches
             # only the entry records that follow it to RS; display markup may
@@ -225,17 +226,16 @@ def row_for_target(target: TargetSnapshot, appearance: ControlsAppearance) -> Ro
             if not term or folded in shown or folded in {item.casefold() for item in detail_terms}:
                 continue
             detail_terms.append(term)
-    state_line = f" <span foreground=\"{appearance.colors['separator']}\">·</span> ".join(
+    separator = f" <span foreground=\"{appearance.colors['separator']}\">·</span> "
+    state_line = separator.join(
         f"<span foreground=\"{_escape(color)}\">{_escape(label, limit=256)}</span>"
         for label, color in labels
     )
-    details_line = _escape(" · ".join(detail_terms) or "No additional state details")
+    if detail_terms:
+        details_line = _escape(" · ".join(detail_terms))
+        state_line += separator + f"<span foreground=\"{appearance.colors['secondary']}\">{details_line}</span>"
     name_markup = f"<b>{name}</b>" if current or saved or paired else name
-    markup = (
-        f"{name_markup}\n"
-        f"<span size=\"smaller\">{state_line} "
-        f"<span foreground=\"{appearance.colors['secondary']}\">{details_line}</span></span>"
-    )
+    markup = f"{name_markup}\n<span size=\"smaller\">{state_line}</span>"
     metadata = " ".join((target.title, target.summary, target.status, *target.filter_terms))
     info = {"schema_version": 1, "row": "target", "ref": target.ref.to_json()}
     return RofiRow(

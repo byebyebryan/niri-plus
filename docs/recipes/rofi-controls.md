@@ -68,6 +68,15 @@ installation below keeps its original behavior.
   visible or reachable by scrolling. **Back** restores the filtered list.
   In Details, use **Up/Down** to scroll, **Alt+R** to reread the values and
   **Enter** to go back.
+- Network puts active links first. A compatible nearby Wi-Fi network and its
+  saved profile share a row when the match is clear. The current link shows
+  signal from its associated access point when known. Profiles with the same
+  name keep separate rows and show their UUIDs.
+- **Saved networks** includes profiles that are currently unavailable.
+  Searching for an older network can lead straight to this group.
+  Open it to keep filtering, or choose **Back** to return to Network.
+  With Wi-Fi off, look for **Wi-Fi radio** first. A hardware block needs
+  to be cleared on the device.
 - **Switch network** names the Wi-Fi connection that would be replaced on
   the selected adapter. Cancel is selected first. If that link changes
   before submission, review the new choice. IP addresses belong to the
@@ -76,11 +85,15 @@ installation below keeps its original behavior.
   an outstanding scan on that adapter. **Rescan this adapter** opens a
   progress view and returns to the list after a fresh scan. **Cancel
   connection** appears only for an identified activation.
-- In Bluetooth, choose the adapter and **Find devices**. Press **Enter** on
-  **Show results now** or wait up to 20 seconds. Discovered devices appear
-  first. A **Last seen** entry has disappeared and cannot be paired.
-  Search again to check for it. Interactive pairing allows up to two minutes,
-  subject to the device's own timeout.
+- Bluetooth shows connected devices first. Devices with the same name
+  show their addresses. When Bluetooth is off, open an adapter to reach
+  its power controls.
+- Choose **Find devices** for a powered adapter to start discovery directly
+  from the list. **Details** on that row shows the adapter without scanning.
+  Press **Enter** on **Show results now** or wait up to 20 seconds.
+  Discovered devices appear first. A **Last seen** entry has disappeared
+  and cannot be paired. Search again to check for it. Interactive pairing
+  allows up to two minutes, subject to the device's own timeout.
 
 ## Network details
 

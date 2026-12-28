@@ -629,11 +629,12 @@ def filter_and_long_label_flow(desktop: Path, temp: Path, output_dir: Path, base
             raise RuntimeError("scrolling did not reach the long-label row")
         screenshot = capture(env, output_dir, "network-cjk-long-label")
         recognized = screenshot_ocr(screenshot)
-        if not all(token in recognized for token in ("example", "long adapter label", "available", "additional state details")):
+        expected = ["Example", "Long Adapter Label", "Available", "Personal", "63%"]
+        if not all(token.casefold() in recognized for token in expected):
             raise RuntimeError("native CJK/long-label screenshot clipped its title or second line")
     finally:
         finish_menu(proc, trace, stderr, env)
-    return {"filter_text": "studio", "cursor_selected_second_duplicate": True, "cjk_and_long_title_in_frame": True, "screenshot_ocr_contains": ["Example", "Long Adapter Label", "Available", "additional state details"], "screenshots": [filtered_png.name, screenshot.name]}
+    return {"filter_text": "studio", "cursor_selected_second_duplicate": True, "cjk_and_long_title_in_frame": True, "screenshot_ocr_contains": expected, "screenshots": [filtered_png.name, screenshot.name]}
 
 
 def password_escape_flow(desktop: Path, temp: Path, output_dir: Path, base_env: dict[str, str], theme: Path, appearance: Path, wayland_name: str,

@@ -762,6 +762,41 @@ def native_network_confirmation_and_password_escape(xtest, env, temp, theme, app
         raise RuntimeError("password Escape placed the sentinel in state")
 
 
+def native_inventory_navigation(utility, xtest, env, temp, theme, appearance):
+    process, trace, stderr, stream, _ = start_menu(utility, temp, env, theme, appearance)
+
+    def press(key, page):
+        return press_and_wait(xtest, trace, key, lambda item: item["state"]["page"] == page,
+                              process=process, stderr=stderr)
+
+    if utility == Utility.NETWORK:
+        xtest.type_text("guest")
+        time.sleep(0.15)
+        press("Return", "saved")
+        guest = press("Return", "target")
+        if guest["state"]["target"]["stable_id"] != "nm:uuid:guest-unavailable":
+            raise RuntimeError("search failed to reach the unavailable saved network")
+        press("Tab", "target")
+        press("Return", "saved")
+        xtest.tap("Down")
+        returned = press("Return", "list")
+        if returned["state"]["return_target"]["kind"] != "saved-networks" or returned["backend_events"]:
+            raise RuntimeError("Back from filtered Saved lost selection or ran an operation")
+    else:
+        xtest.type_text("find")
+        time.sleep(0.15)
+        press("Tab", "list")
+        adapter = press("Return", "details")
+        if adapter["state"]["target"]["kind"] != "bluetooth-adapter" or adapter["backend_events"]:
+            raise RuntimeError("Details on Find devices must inspect the adapter without scanning")
+        press("Return", "list")
+        opened = press("Return", "list")
+        events = [(e["action"], e["target"]) for e in opened["backend_events"] if e["event"] == "execute"]
+        if events != [("start-discovery", "bluez:/org/bluez/hci0")]:
+            raise RuntimeError("Find devices failed to request exactly one search on the chosen adapter")
+    finish_menu(process, trace, stderr, stream, xtest, env)
+
+
 def native_audio_adjustments(xtest, env, temp, theme, appearance):
     process, trace, stderr, stream, _ = start_menu(Utility.AUDIO, temp, env, theme, appearance)
     initial = next(item for item in read_trace(trace) if item.get("event") == "callback")
@@ -818,7 +853,7 @@ def main():
     parser.add_argument("--desktop-dir", type=Path, default=ROOT / "components/desktop",
                         help="Source or extracted bundle desktop module (bin/ plus lib/)")
     parser.add_argument("--output", type=Path, help="New/empty private artifact directory; retains screenshots and redacted fixture traces")
-    parser.add_argument("--only", choices=("all", "audio", "network"), default="all")
+    parser.add_argument("--only", choices=("all", "audio", "network", "bluetooth"), default="all")
     args = parser.parse_args()
     BIN = args.desktop_dir.resolve() / "bin"
     if args.output:
@@ -861,6 +896,9 @@ def main():
             if args.only in {"all", "network"}:
                 native_network_duplicate_and_connect(xtest, env, temp, theme, appearance)
                 native_network_confirmation_and_password_escape(xtest, env, temp, theme, appearance)
+                native_inventory_navigation(Utility.NETWORK, xtest, env, temp, theme, appearance)
+            if args.only in {"all", "bluetooth"}:
+                native_inventory_navigation(Utility.BLUETOOTH, xtest, env, temp, theme, appearance)
             if args.only in {"all", "audio"}:
                 native_audio_adjustments(xtest, env, temp, theme, appearance)
         finally:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import hashlib
@@ -265,6 +266,7 @@ class NetworkBackend:
         self._nodes: dict[TargetRef, _Node] = {}
         self._profiles_by_uuid: dict[str, object] = {}
         self._device_by_path: dict[str, object] = {}
+        self._listed_profiles: dict[str, set[str]] = {}
         self._active_by_path: dict[str, object] = {}
         self._owner = ""
         self._epoch = ""
@@ -376,6 +378,12 @@ class NetworkBackend:
                 wifi_devices.append(device)
             else:
                 ethernet_devices.append(device)
+        # Use the same candidate list for APs and saved rows. Rebuild it on
+        # every observation, including the fresh one before any operation.
+        self._listed_profiles = {
+            path: self._available_profile_uuids(device) or set()
+            for path, device in self._device_by_path.items()
+        }
         self._profiles_by_uuid = {}
         for profile in profiles:
             uuid_value = _method(profile, "get_uuid", default=None)
@@ -397,11 +405,15 @@ class NetworkBackend:
         active_names = sorted(
             str(_method(_method(active, "get_connection", default=None), "get_id", default="Wi-Fi connection"))
             for active in actives
-            if int(_method(active, "get_state", default=0) or 0) != _ACTIVE_DEACTIVATED
+            if radio_enabled and radio_hw and int(_method(active, "get_state", default=0) or 0) != _ACTIVE_DEACTIVATED
             and self._active_type(active) == _WIFI_CONNECTION_TYPE and self._active_device_paths(active).intersection(managed_paths)
         )
         radio_ref = self._ref("wifi-radio", [epoch])
         radio_status = "Global Wi-Fi on" if radio_enabled else "Global Wi-Fi off"
+        if not radio_hw:
+            radio_status = "Wi-Fi blocked by hardware switch"
+        elif not managed_devices:
+            radio_status = "No managed Wi-Fi adapter"
         radio_facts = (
             DetailFact("Scope", "Global NetworkManager Wi-Fi radio"),
             DetailFact("Affected adapters", (", ".join(interfaces) or "None detected")[:4096]),
@@ -416,7 +428,7 @@ class NetworkBackend:
         impact_fingerprint = _digest([interfaces, active_names])
         radio_revision = _digest([epoch, radio_enabled, radio_hw, interfaces, active_names])
         radio_target = TargetSnapshot(
-            radio_ref, "Wi-Fi radio", radio_status,
+            radio_ref, "Wi-Fi radio", "All managed adapters" if managed_devices else "Unavailable",
             Availability.AVAILABLE if radio_hw and managed_devices else Availability.UNAVAILABLE,
             radio_revision, status=radio_status, active=False,
             filter_terms=("wifi", "wireless", "radio", *interfaces), facts=radio_facts,
@@ -437,6 +449,8 @@ class NetworkBackend:
                 device_status = "Unmanaged"
             elif not radio_hw:
                 device_status = "Blocked by hardware switch"
+            elif device_state in {_DEVICE_UNMANAGED, _DEVICE_UNAVAILABLE}:
+                device_status = self._device_state_name(device_state)
             device_facts = (
                 DetailFact("Adapter", iface),
                 DetailFact("Interface", device_path),
@@ -448,11 +462,14 @@ class NetworkBackend:
             device_state_values = {"kind": "device", "interface": iface, "device_path": device_path, "managed": managed, "radio": radio_enabled, "saved": False, "new_wifi": False}
             device_revision = _digest([epoch, device_path, iface, managed, device_state, radio_enabled, radio_hw])
             device_target = TargetSnapshot(
-                device_ref, iface, device_status, Availability.AVAILABLE if available else Availability.UNAVAILABLE,
+                device_ref, iface, "Wi-Fi adapter · Rescan" if available else "Wi-Fi adapter",
+                Availability.AVAILABLE if available else Availability.UNAVAILABLE,
                 device_revision, status=device_status, active=False,
                 filter_terms=(iface, "adapter", "wifi", "scan"), facts=device_facts, state=device_state_values,
             )
             self._nodes[device_ref] = _Node(device_target, "device", native=device, device=device)
+            if not available:
+                continue
             try:
                 access_points = list(_method(device, "get_access_points", default=[]) or [])
             except Exception as error:
@@ -478,29 +495,109 @@ class NetworkBackend:
         for profile in self._profiles_by_uuid.values():
             profile_nodes.extend(self._add_profile_nodes(epoch, profile, wifi_devices, ethernet_devices, actives, radio_enabled, radio_hw))
 
-        all_nodes = [self._nodes[radio_ref], *self._nodes.values()]
-        # The dictionary contains the radio already; de-duplicate before ordering.
-        unique: dict[TargetRef, _Node] = {node.target.ref: node for node in all_nodes}
-        ordered = sorted(unique.values(), key=lambda n: (
-            not n.target.active, n.kind in {"radio", "device"},
-            n.target.availability != Availability.AVAILABLE,
-            n.target.title.casefold(), n.target.ref.stable_id,
-        ))
-        revision = _digest([node.target.revision for node in ordered])
-        notice = ""
-        if not any(bool(_method(device, "get_managed", default=True)) for device in wifi_devices):
-            notice = "No managed Wi-Fi adapters are available. Ethernet connections remain listed separately."
-        elif not radio_hw:
-            notice = "Wi-Fi is blocked by a hardware switch; NetworkManager state is read-only until unblocked."
-        elif not radio_enabled:
-            notice = "Wi-Fi is globally off. Turning it on affects all listed Wi-Fi adapters and active connections."
-        inventory = InventorySnapshot(Utility.NETWORK, revision, datetime.now(timezone.utc).isoformat(), tuple(node.target for node in ordered), notice)
+        represented = self._combine_wifi(ap_nodes, profile_nodes)
+        recovery = bool(managed_devices) and (not radio_enabled or not radio_hw)
+        targets = tuple(sorted((n.target for n in self._nodes.values()), key=lambda t: (
+            not (recovery and t.ref == radio_ref), not t.active,
+            t.availability != Availability.AVAILABLE, t.state.get("security") == "advanced",
+            t.ref.kind not in {"wifi-profile", "wifi-ap", "ethernet-profile"},
+            not t.state.get("saved"), -int(t.state.get("strength", 0)), t.title.casefold(), t.ref.stable_id,
+        )))
+        notice = self._network_status(targets, represented, radio_status)
+        inventory = InventorySnapshot(Utility.NETWORK, _digest([t.revision for t in targets]),
+                                      datetime.now(timezone.utc).isoformat(), targets, notice, represented)
         current_owner, current_epoch = self._owner_epoch()
         if current_owner != owner or current_epoch != epoch:
             self._nodes = {}
             raise NetworkError("NetworkManager restarted during refresh; review the current inventory")
         self._inventory = inventory
         return inventory
+
+    def _combine_wifi(self, aps: Sequence[_Node], profiles: Sequence[_Node]) -> frozenset[TargetRef]:
+        """Enrich exact profile rows. Keep ambiguous AP groups independently addressable."""
+        by_key = {(_path(p.device), p.target.state["uuid"]): p for p in profiles if p.target.ref.kind == "wifi-profile"}
+        matches = defaultdict(list)
+        for ap in aps:
+            for uuid_value in ap.profile_matches:
+                matches[(_path(ap.device), uuid_value)].append(ap)
+
+        covered = Counter()
+        for key, groups in matches.items():
+            profile = by_key.get(key)
+            if not profile or profile.target.availability != Availability.AVAILABLE:
+                continue
+            if profile.active:
+                # A saved UUID alone identifies a profile, never its current
+                # BSSID. During roaming libnm can briefly have no association.
+                current = [ap for ap in groups if _path(profile.active) == _path(ap.active)]
+                if not current and len(groups) == 1 and not groups[0].active:
+                    covered[groups[0].target.ref] += 1
+                groups = current
+            if len(groups) != 1:
+                continue
+            group = groups[0]
+            # Another BSSID in the same group may be stronger but incompatible
+            # with this particular saved profile.
+            candidates = (group.ap,) if profile.active else group.aps
+            nearby = next((ap for ap in candidates if self._ap_accepts_profile(ap, profile.profile)), None)
+            if not nearby:
+                continue
+            bssid = str(_method(nearby, "get_bssid") or "")
+            if not bssid:
+                continue
+            strength = max(0, min(100, int(_method(nearby, "get_strength") or 0)))
+            target = profile.target
+            ssid = _display_ssid(profile.ssid)
+            name = target.title.removesuffix(f" · {target.state['interface']}")
+            label = f"{ssid} · " if name != ssid else ""
+            profile.target = replace(
+                target, summary=f"{label}{strength}% signal · {target.summary}",
+                state={**target.state, "strength": strength, "bssid": bssid},
+                filter_terms=(*target.filter_terms, bssid),
+                facts=(*target.facts, DetailFact("BSSID", bssid), DetailFact("Signal", f"{strength}%")),
+            )
+            covered[group.target.ref] += 1
+        represented = frozenset(ap.target.ref for ap in aps
+                                if ap.profile_matches and covered[ap.target.ref] == len(ap.profile_matches))
+        names = Counter(" ".join(p.target.title.casefold().split()) for p in profiles)
+        for p in profiles:
+            if names[" ".join(p.target.title.casefold().split())] > 1:
+                uuid_value = str(p.target.state["uuid"])
+                p.target = replace(p.target, title=f"{p.target.title} · {uuid_value}",
+                                   facts=(*p.target.facts, DetailFact("Profile UUID", uuid_value)))
+        names = Counter(ap.target.title.casefold() for ap in aps if ap.target.ref not in represented)
+        for ap in aps:
+            if ap.target.ref not in represented and names[ap.target.title.casefold()] > 1:
+                ap.target = replace(ap.target, title=f"{ap.target.title} · {ap.target.state['bssid']}")
+        return represented
+
+    @staticmethod
+    def _network_status(targets, represented, radio_status):
+        lines = []
+        seen = set()
+        for t in targets:
+            if not t.active or t.ref in represented:
+                continue
+            path = t.state.get("active_path")
+            if path and path in seen:
+                continue
+            seen.add(path)
+            iface = t.state.get("interface", "")
+            name = t.title.removesuffix(f" · {iface}")
+            signal = f" · {t.state['strength']}%" if "strength" in t.state else ""
+            lines.append(f"{name[:48]} · {iface}{signal}" if iface else name[:48])
+        if not lines and radio_status == "Global Wi-Fi on":
+            if any(t.ref.kind == "wifi-ap" for t in targets):
+                lines.append("No active connection")
+            elif any(t.ref.kind == "wifi-device" and t.availability == Availability.AVAILABLE for t in targets):
+                lines.append("No nearby networks listed")
+            else:
+                lines.append("Adapter unavailable")
+        elif radio_status == "Global Wi-Fi off":
+            lines.insert(0, "Open Wi-Fi radio to turn it on")
+        if len(lines) > 2:
+            lines[2:] = [f"+{len(lines) - 2} more"]
+        return " · ".join([radio_status.removeprefix("Global "), *lines])[:1024]
 
     @staticmethod
     def _device_state_name(state: int) -> str:
@@ -674,19 +771,22 @@ class NetworkBackend:
         security_group = self._ap_security_group(ap, NM)
         title = _display_ssid(raw_ssid)
         strength = max(0, min(100, int(_method(ap, "get_strength", default=0) or 0)))
-        matched = self._matching_profiles(raw_ssid, security, device, aps)
-        active = next((
-            item for item in self._active_by_path.values()
-            if int(_method(item, "get_state", default=0) or 0) != _ACTIVE_DEACTIVATED
-            and _path(device) in self._active_device_paths(item)
-            and _method(item, "get_specific_object_path", default="") in {_path(value) for value in aps}
-        ), None)
-        active = active or next((
-            item for item in self._active_by_path.values()
-            if int(_method(item, "get_state", default=0) or 0) != _ACTIVE_DEACTIVATED
-            and _path(device) in self._active_device_paths(item)
-            and self._active_profile_uuid(item) in matched
-        ), None)
+        active = None
+        for item in self._active_by_path.values():
+            if (int(_method(item, "get_state", default=0) or 0) == _ACTIVE_DEACTIVATED
+                    or device_path not in self._active_device_paths(item)
+                    or self._active_type(item) != _WIFI_CONNECTION_TYPE):
+                continue
+            associated = _path(_method(device, "get_active_access_point")) or _method(item, "get_specific_object_path")
+            current = next((candidate for candidate in aps if _path(candidate) == associated), None)
+            if not current or not associated or associated == "/":
+                continue
+            ap = current
+            bssid, ap_path = _method(ap, "get_bssid"), _path(ap)
+            strength = max(0, min(100, int(_method(ap, "get_strength") or 0)))
+            active = item
+            break
+        matched = self._matching_profiles(raw_ssid, security, device, aps, active)
         connected = active is not None and int(_method(active, "get_state", default=0) or 0) == _ACTIVE_ACTIVATED
         status = "Connected" if connected else "Connecting" if active else "Saved" if matched else "New network"
         available = device_available and radio_enabled and security in {"open", "wpa-psk", "sae"}
@@ -737,23 +837,27 @@ class NetworkBackend:
             return "advanced:unknown"
         return f"advanced:{flags:x}:{wpa:x}:{rsn:x}"
 
-    def _matching_profiles(self, ssid: bytes, security: str, device: object, aps: Sequence[object]) -> list[str]:
+    def _matching_profiles(self, ssid: bytes, security: str, device: object, aps: Sequence[object], active: object | None) -> list[str]:
         result: list[str] = []
-        available = self._available_profile_uuids(device)
-        if available is None:
-            return result
-        for uuid_value, profile in self._profiles_by_uuid.items():
+        available = self._listed_profiles[_path(device)]
+        # The associated AP can remain active while the adapter's candidate
+        # list is being rebuilt. Still require SSID and native compatibility.
+        if active is not None:
+            available = available | {self._active_profile_uuid(active)}
+        for uuid_value in available:
+            profile = self._profiles_by_uuid.get(uuid_value)
+            if profile is None:
+                continue
             wireless = self._wireless_setting(profile)
+            if not wireless or _bytes(_method(wireless, "get_ssid", default=b"")) != ssid:
+                continue
             connection = self._connection_setting(profile)
-            profile_ssid = _bytes(_method(wireless, "get_ssid", default=b"")) if wireless else b""
             interface = _method(connection, "get_interface_name", default="") if connection else ""
             profile_security = self._profile_security(profile)[0]
             # A PSK/SAE transition AP's display category is coarser than a saved
             # profile's key management. Native compatibility is authoritative.
             if (
-                uuid_value in available
-                and profile_ssid == ssid
-                and security in {"open", "wpa-psk", "sae"}
+                security in {"open", "wpa-psk", "sae"}
                 and profile_security in {"open", "wpa-psk", "sae"}
                 and (profile_security == security or {profile_security, security} <= {"wpa-psk", "sae"})
                 and (not interface or interface == _method(device, "get_iface", default=""))
@@ -860,28 +964,24 @@ class NetworkBackend:
             display_interface = str(_method(device, "get_iface", default=interface or "Adapter unavailable")) if device is not None else (interface or "Adapter unavailable")
             active = next((item for item in active_for_profile if not device_path or device_path in self._active_device_paths(item)), None)
             state_value = int(_method(active, "get_state", default=0) or 0) if active else 0
-            connected = active is not None and state_value == _ACTIVE_ACTIVATED
+            managed = bool(device is not None and _method(device, "get_managed", default=True))
+            device_state = int(_method(device, "get_state", default=0) or 0)
+            usable = managed and device_state not in {_DEVICE_UNMANAGED, _DEVICE_UNAVAILABLE}
+            connected = usable and radio_enabled and radio_hw and state_value == _ACTIVE_ACTIVATED
             status = "Connected" if connected else "Connecting" if active else "Saved · disconnected"
             if device is None:
                 availability = Availability.UNAVAILABLE
                 status = "Saved · required adapter unavailable"
             elif not radio_enabled or not radio_hw:
                 availability = Availability.UNAVAILABLE
-                status = "Saved · Wi-Fi off" if not radio_enabled else "Saved · hardware switch blocked"
-            elif profile_type == "advanced":
-                availability = Availability.AVAILABLE
-                status = "Saved · advanced profile"
-            elif active is not None:
-                availability = Availability.AVAILABLE
+                status = "Saved · hardware switch blocked" if not radio_hw else "Saved · Wi-Fi off"
+            elif not usable or (active is None and uuid_value not in self._listed_profiles[device_path]):
+                availability = Availability.UNAVAILABLE
+                status = "Saved · unavailable on this adapter"
             else:
-                managed = bool(_method(device, "get_managed", default=True))
-                device_state = int(_method(device, "get_state", default=0) or 0)
-                availability = Availability.AVAILABLE if (
-                    managed and device_state not in {_DEVICE_UNMANAGED, _DEVICE_UNAVAILABLE}
-                    and self._profile_available_on_device(profile, device)
-                ) else Availability.UNAVAILABLE
-                if availability == Availability.UNAVAILABLE:
-                    status = "Saved · unavailable on this adapter"
+                availability = Availability.AVAILABLE
+                if profile_type == "advanced" and active is None:
+                    status = "Saved · advanced profile"
             facts = (
                 DetailFact("Profile", name), DetailFact("SSID", _display_ssid(raw_ssid)),
                 DetailFact("Adapter", display_interface), DetailFact("Security", security_label),
@@ -958,7 +1058,7 @@ class NetworkBackend:
             available = bool(
                 device is not None and managed
                 and device_state not in {_DEVICE_UNMANAGED, _DEVICE_UNAVAILABLE}
-                and carrier is not False and self._profile_available_on_device(profile, device)
+                and carrier is not False and uuid_value in self._listed_profiles[device_path]
             )
             if device is None:
                 status = "Saved · required adapter unavailable"
@@ -1142,6 +1242,8 @@ class NetworkBackend:
                 "ssid_hex": node.ssid.hex(), "security": node.security,
             }),)
         if node.kind == "profile":
+            if node.target.availability != Availability.AVAILABLE:
+                return ()
             if node.active is not None:
                 profile_name = self._active_connection_name(node.active)
                 return (ActionSpec(
@@ -1151,8 +1253,6 @@ class NetworkBackend:
                 ),)
             if node.security == "advanced":
                 return (ActionSpec("advanced-settings", "Advanced network profile", ActionKind.OPERATION, {"profile_uuid": str(node.target.state.get("uuid", ""))}, enabled=False, disabled_reason="Hidden, enterprise, WEP, 802.1X, or secondary profiles require NetworkManager's native editor."),)
-            if node.target.availability != Availability.AVAILABLE:
-                return ()
             if node.target.state.get("connection_type") == _ETHERNET_CONNECTION_TYPE:
                 return (ActionSpec(
                     "connect", "Connect", ActionKind.OPERATION,

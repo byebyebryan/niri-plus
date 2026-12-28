@@ -177,6 +177,10 @@
       "module": "desktop"
     },
     {
+      "path": "components/desktop/lib/niri_plus_controls/inventory.py",
+      "module": "desktop"
+    },
+    {
       "path": "components/desktop/lib/niri_plus_controls/model.py",
       "module": "desktop"
     },
@@ -380,6 +384,10 @@
     {
       "path": "examples/desktop/lib/niri_plus_controls/fixture.py",
       "component": "components/desktop/lib/niri_plus_controls/fixture.py"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/inventory.py",
+      "component": "components/desktop/lib/niri_plus_controls/inventory.py"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/model.py",

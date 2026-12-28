@@ -23,7 +23,7 @@ try:
 except (ImportError, ValueError) as error:
     raise unittest.SkipTest("Native GI bindings unavailable; run the explicit system-Python controls gate") from error
 
-from niri_plus_controls.model import ActionKind, OperationRequest, ResultKind, Utility
+from niri_plus_controls.model import ActionKind, Availability, OperationRequest, ResultKind, Utility
 from niri_plus_controls.network import NetworkBackend
 from niri_plus_controls.nm_agent import SecretRequest, WIFI_PSK_KEY, WIFI_SECURITY_SETTING
 from niri_plus_controls.nm_bus import NMUnavailable, load_nm_modules
@@ -516,6 +516,9 @@ class NetworkBackendContracts(unittest.TestCase):
         try:
             snapshot = backend.snapshot()
             saved = [t for t in snapshot.targets if t.ref.kind == "wifi-profile"]
+            self.assertEqual([t.ref for t in snapshot.entries if t.ref.kind in {"wifi-profile", "wifi-ap"}],
+                             [t.ref for t in saved])
+            self.assertTrue(all("75%" in t.summary for t in saved))
             self.assertEqual({t.state["uuid"] for t in saved}, {"uuid-a", "uuid-b"})
             self.assertEqual({t.state["device_path"] for t in saved}, {"/dev/w0", "/dev/w1"})
             self.assertTrue(all(t.state["saved"] and not t.state["new_wifi"] for t in saved))
@@ -549,6 +552,149 @@ class NetworkBackendContracts(unittest.TestCase):
             self.assertTrue(all(any(a.action_id == "connect" for a in backend.actions(t.ref)) for t in saved))
         finally:
             backend.close()
+
+    def test_picker_combines_a_link_and_uses_the_associated_bssid_for_signal(self):
+        home = make_profile("Juniper", b"Juniper")
+        phone = make_profile("My hotspot", b"Phone")
+        weak = FakeAP("/ap/1", b"Juniper", "02:00:00:00:00:01", security="wpa-psk", strength=21)
+        strong = FakeAP("/ap/2", b"Juniper", "02:00:00:00:00:02", security="wpa-psk", strength=96)
+        hotspot = FakeAP("/ap/3", b"Phone", "02:00:00:00:00:03", security="wpa-psk", strength=74)
+        guest = FakeAP("/ap/4", b"Guest", "02:00:00:00:00:04", strength=85)
+        dev = FakeDevice("/dev/w0", "wlan0", [weak, strong, hotspot, guest], ipv4=("192.0.2.8",))
+        active = FakeActive("/active/a", home, dev, specific_object=weak.path)
+        backend = self.make_backend(FakeClient([dev], [home, phone], [active]))
+        self.addCleanup(backend.close)
+        inventory = backend.snapshot()
+        links = [t for t in inventory.entries if t.ref.kind in {"wifi-ap", "wifi-profile"}]
+        self.assertEqual(len(links), 3)
+        current, saved, nearby = links
+        self.assertEqual([current.state["uuid"], saved.state["uuid"]], [home.get_uuid(), phone.get_uuid()])
+        self.assertTrue(current.active)
+        for text in ("Juniper", "wlan0", "21%"):
+            self.assertIn(text, inventory.notice)
+        facts = {f.label: f.value for f in current.facts}
+        self.assertEqual((facts["BSSID"], facts["Signal"]), (weak.bssid, "21%"))
+        self.assertIn("Credential storage", facts)
+        self.assertIn("74%", saved.summary)
+        self.assertIn("Phone", saved.summary)
+        self.assertIn("Guest", nearby.title)
+        self.assertEqual(backend.inspect_target(saved.ref)[0], saved)
+        action = backend.actions(saved.ref)[0]
+        self.assertEqual((action.kind, action.parameters["profile_uuid"]), (ActionKind.CONFIRM, phone.get_uuid()))
+        self.assertIn("Juniper", action.confirmation)
+        weak.strength = 33
+        self.assertIn("33%", backend.target(current.ref).summary)
+        dev.aps.remove(hotspot)
+        self.assertNotIn("74%", backend.target(saved.ref).summary)
+
+    def test_equal_names_keep_exact_profile_choices_and_separate_open_wifi(self):
+        a = make_profile("Hotel", b"Hotel", profile_uuid="common-1111")
+        b = make_profile("Hotel", b"Hotel", profile_uuid="common-2222")
+        protected = FakeAP("/ap/one", b"Hotel", "02:00:00:00:00:01", security="wpa-psk")
+        open_ap = FakeAP("/ap/two", b"Hotel", "02:00:00:00:00:02")
+        dev = FakeDevice("/dev/w0", "wlan0", [protected, open_ap])
+        backend = self.make_backend(FakeClient([dev], [a, b]))
+        self.addCleanup(backend.close)
+        entries = backend.snapshot().entries
+        choices = [t for t in entries if t.ref.kind == "wifi-profile"]
+        self.assertEqual(len({t.title for t in choices}), 2)
+        self.assertEqual({backend.actions(t.ref)[0].parameters["profile_uuid"] for t in choices},
+                         {a.get_uuid(), b.get_uuid()})
+        self.assertEqual([t.state["security"] for t in entries if t.ref.kind == "wifi-ap"], ["open"])
+        self.assertTrue(all(backend.target(t.ref).title == t.title for t in choices))
+
+    def test_wifi_signal_follows_the_current_association_without_guessing(self):
+        profile = make_profile("Train", b"Train")
+        first = FakeAP("/ap/first", b"Train", "02:00:00:00:00:01", security="wpa-psk", strength=87)
+        second = FakeAP("/ap/second", b"Train", "02:00:00:00:00:02", security="wpa-psk", strength=41)
+        dev = FakeDevice("/dev/w0", "wlan0", [first, second])
+        active = FakeActive("/active/train", profile, dev)
+        backend = self.make_backend(FakeClient([dev], [profile], [active]))
+        self.addCleanup(backend.close)
+        snapshot = backend.snapshot()
+        self.assertNotIn("%", snapshot.notice)
+        current = next(t for t in snapshot.entries if t.active)
+        self.assertNotIn("bssid", current.state)
+        self.assertFalse(any(t.ref.kind == "wifi-ap" for t in snapshot.entries))
+        # Roaming changes the associated AP before the activation path catches up.
+        active.specific_object = first.path
+        dev.get_active_access_point = lambda: second
+        dev.available_connections = []
+        snapshot = backend.snapshot()
+        self.assertEqual([t.ref for t in snapshot.entries if t.active], [current.ref])
+        self.assertEqual(snapshot.find(current.ref).state["bssid"], second.bssid)
+        self.assertIn("41%", snapshot.notice)
+        self.assertNotIn("87%", snapshot.notice)
+        self.assertFalse(any(t.ref.kind == "wifi-ap" for t in snapshot.entries))
+
+    def test_one_candidate_list_per_adapter_is_rebuilt_before_activation(self):
+        profiles = [make_profile(name, name.encode()) for name in ("Train", "Office", "Cafe")]
+        aps = [FakeAP(f"/ap/{i}", p.get_id().encode(), f"02:00:00:00:00:{i:02x}", security="wpa-psk")
+               for i, p in enumerate(profiles)]
+        dev = FakeDevice("/dev/w0", "wlan0", aps)
+        client = FakeClient([dev], profiles)
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        with mock.patch.object(dev, "get_available_connections", wraps=dev.get_available_connections) as read:
+            snapshot = backend.snapshot()
+            read.assert_called_once_with()
+            self.assertFalse(any(t.ref.kind == "wifi-ap" for t in snapshot.entries))
+            chosen = next(t for t in snapshot.entries if t.title == "Train")
+            action = backend.actions(chosen.ref)[0]
+            self.assertEqual(read.call_count, 2)
+            dev.available_connections.remove(profiles[0])
+            result = backend.execute(self.request(chosen, action.action_id, action.parameters))
+            self.assertEqual(result.kind, ResultKind.ERROR)
+            self.assertGreaterEqual(read.call_count, 3)
+            self.assertEqual(client.activation_calls, [])
+            self.assertEqual(backend.target(chosen.ref).availability, Availability.UNAVAILABLE)
+
+    def test_rendered_name_collisions_on_one_radio_keep_distinct_bssids(self):
+        aps = [
+            FakeAP("/ap/one", b"lab\nroom", "02:00:00:00:00:01"),
+            FakeAP("/ap/two", b"lab room", "02:00:00:00:00:02"),
+        ]
+        backend = self.make_backend(FakeClient([FakeDevice("/dev/w0", "wlan0", aps)]))
+        self.addCleanup(backend.close)
+        rows = [t for t in backend.snapshot().entries if t.ref.kind == "wifi-ap"]
+        self.assertEqual(len({t.title for t in rows}), 2)
+        for row in rows:
+            self.assertIn(row.state["bssid"], row.title)
+            self.assertEqual(backend.actions(row.ref)[0].parameters["ssid_hex"], row.state["ssid_hex"])
+
+    def test_radio_recovery_and_history_do_not_treat_cached_scan_data_as_current(self):
+        profile = make_profile()
+        dev = FakeDevice("/dev/w0", "wlan0", [FakeAP("/ap/old", b"Old", "02:00:00:00:00:01")])
+        client = FakeClient([dev], [profile], wifi=False)
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        disabled = backend.snapshot()
+        self.assertEqual(disabled.entries[0].ref.kind, "wifi-radio")
+        self.assertTrue(backend.actions(disabled.entries[0].ref)[0].parameters["desired_on"])
+        self.assertFalse(any(t.ref.kind == "wifi-ap" for t in disabled.entries))
+        client.hardware = False
+        client.wifi = True
+        client.actives = [FakeActive("/active/stale", profile, dev)]
+        blocked = backend.snapshot()
+        self.assertIn("blocked", blocked.notice.lower())
+        self.assertFalse(backend.actions(blocked.entries[0].ref))
+        self.assertFalse(any(t.active for t in blocked.entries))
+        saved = next(t for t in blocked.targets if t.ref.kind == "wifi-profile")
+        self.assertFalse(backend.actions(saved.ref))
+        self.assertEqual(blocked.entries[0].state["active_profiles"], "None")
+        client.hardware = True
+        dev.managed = False
+        self.assertFalse(any(t.active for t in backend.snapshot().entries))
+        self.assertFalse(backend.actions(saved.ref))
+
+    def test_out_of_range_advanced_wifi_is_history_even_with_a_managed_adapter(self):
+        profile = make_profile("Campus", b"Campus", security="wpa-eap")
+        dev = FakeDevice("/dev/w0", "wlan0", available_connections=[])
+        backend = self.make_backend(FakeClient([dev], [profile]))
+        self.addCleanup(backend.close)
+        target = self.target(backend, kind="wifi-profile")
+        self.assertEqual(target.availability, Availability.UNAVAILABLE)
+        self.assertFalse(backend.actions(target.ref))
 
     def test_inspecting_the_radio_does_not_reread_power_for_the_action(self):
         client = FakeClient([FakeDevice("/dev/w0", "wlan0")])

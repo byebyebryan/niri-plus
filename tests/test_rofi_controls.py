@@ -79,6 +79,83 @@ def row_info(frame):
 
 
 class ControlsFrontend(unittest.TestCase):
+    def test_saved_networks_are_searchable_and_back_survives_a_filter(self):
+        app, backend = self.make(Utility.NETWORK)
+        home = callback(app, 0)
+        group = next(i for i in row_info(home) if i["ref"]["kind"] == "saved-networks")
+        self.assertFalse(any(i["ref"]["stable_id"] == "nm:uuid:guest-unavailable" for i in row_info(home)))
+        aggregate = next(row for row in parse_records(home) if row.startswith("Saved networks"))
+        self.assertIn("Guest", aggregate.split("\x1fmeta\x1f")[1])
+        rows = callback(app, 1, group)
+        self.assertEqual(app._resume_state.page, Page.SAVED)
+        guest, back = row_info(rows)
+        self.assertEqual(guest["ref"]["stable_id"], "nm:uuid:guest-unavailable")
+        self.assertEqual(back["row"], "back")
+        self.assertIn("\x1fpermanent\x1ftrue", parse_records(rows)[-1])
+        self.assertNotIn("\x1fpermanent\x1ftrue", parse_records(rows)[0])
+        self.assertNotIn("Connect", callback(app, 1, guest))
+        facts = callback(app, 1, guest)
+        self.assertEqual(app._resume_state.page, Page.DETAILS)
+        callback(app, 1, row_info(facts)[-1])
+        callback(app, 16, guest)
+        callback(app, 1, guest)
+        self.assertEqual(app._resume_state.page, Page.SAVED)
+        self.assertEqual(app._resume_state.return_target.to_json(), guest["ref"])
+        del backend._records[TargetRef.from_json(guest["ref"])]
+        empty = callback(app, 10, guest)
+        self.assertEqual([info["row"] for info in row_info(empty)], ["back"])
+        callback(app, 1, back)
+        self.assertEqual(app._resume_state.page, Page.LIST)
+        self.assertFalse(backend.events)
+
+    def test_saved_search_does_not_split_a_name_at_the_filter_term_limit(self):
+        backend = FixtureBackend(Utility.NETWORK)
+        record = backend._records[TargetRef("wifi-profile", "nm:uuid:guest-unavailable")]
+        record.title = "a" * 506
+        record.filter_terms = ("Train hotspot", "Guest")
+        app, _ = self.make(Utility.NETWORK, backend)
+        aggregate = next(row for row in parse_records(callback(app, 0)) if row.startswith("Saved networks"))
+        self.assertIn("Train hotspot", aggregate.split("\x1fmeta\x1f")[1])
+        self.assertNotIn("Train hotspot", aggregate.split("\x1fmeta\x1f")[0])
+
+    def test_an_unsupported_network_names_the_editor_and_only_advertises_an_available_handoff(self):
+        backend = FixtureBackend(Utility.NETWORK)
+        record = backend._records[TargetRef("wifi-profile", "nm:uuid:guest-unavailable")]
+        record.state["security"] = "advanced"
+        app, _ = self.make(Utility.NETWORK, backend)
+        group = next(i for i in row_info(callback(app, 0)) if i["ref"]["kind"] == "saved-networks")
+        guest = row_info(callback(app, 1, group))[0]
+        pinned = callback(app, 1, guest)
+        self.assertIn("Requires nm-connection-editor", pinned)
+        self.assertNotIn("Advanced settings", pinned)
+        app.advanced_available = True
+        refreshed = callback(app, 10, guest)
+        self.assertIn("Open nm-connection-editor from Advanced settings", refreshed)
+        self.assertFalse(backend.events)
+        self.assertFalse(app.launch_advanced)
+
+    def test_discovery_shortcut_only_starts_from_an_explicit_open_on_a_powered_adapter(self):
+        app, backend = self.make(Utility.BLUETOOTH)
+        frame = callback(app, 0)
+        find = next(i for i in row_info(frame) if i["ref"]["kind"] == "find-devices")
+        adapter = TargetRef("bluetooth-adapter", "bluez:/org/bluez/hci0")
+        callback(app, 16, find)
+        facts = callback(app, 1, find)
+        self.assertEqual(app._resume_state.page, Page.DETAILS)
+        self.assertEqual(app._resume_state.target, adapter)
+        callback(app, 1, row_info(facts)[-1])
+        self.assertEqual(app._resume_state.return_target.to_json(), find["ref"])
+        self.assertFalse(backend.events)
+        callback(app, 1, find)
+        self.assertEqual([(e["action"], e["target"]) for e in backend.events],
+                         [("start-discovery", adapter.stable_id)])
+        self.assertEqual(app._resume_state.page, Page.LIST)
+        backend._records[adapter].state["powered"] = False
+        changed = callback(app, 1, find)
+        self.assertIn("cannot search", changed)
+        self.assertEqual(len(backend.events), 1)
+        self.assertNotIn("Find devices", callback(app, 10, selected_target(adapter)))
+
     def test_only_the_inventory_can_be_filtered(self):
         app, backend = self.make(Utility.NETWORK)
         selected = selected_target(TargetRef("access-point", "nm:ap:studio:wlan1:02"))

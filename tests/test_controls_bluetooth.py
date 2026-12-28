@@ -7,6 +7,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components/desktop/lib"))
 from niri_plus_controls.bluetooth import ADAPTER, BATTERY, DEVICE, BluetoothBackend, BluetoothError, BluezBus
+from niri_plus_controls.inventory import PickerInventory
 from niri_plus_controls.model import Availability, OperationRequest, ResultKind
 
 
@@ -89,6 +90,48 @@ class BluetoothContracts(unittest.TestCase):
         device = self.target("bluetooth-device")
         self.assertTrue(device.active)
         self.assertEqual(device.state["battery_percent"], 0)
+
+    def test_duplicate_aliases_show_the_exact_address_and_adapter_on_review(self):
+        other = "/org/bluez/hci1"
+        self.peer.data[other] = copy.deepcopy(self.peer.data[self.peer.adapter])
+        self.peer.data[other][ADAPTER]["Address"] = "00:11:22:33:44:99"
+        clone = copy.deepcopy(self.peer.data[self.peer.device])
+        clone[DEVICE].update(Adapter=other, Address="AA:77:CC:DD:EE:FF", Connected=True)
+        self.peer.data[other + "/dev_AA_77_CC_DD_EE_FF"] = clone
+        inventory = self.backend.snapshot()
+        picker = PickerInventory.from_snapshot(inventory)
+        self.assertTrue(picker.main[0].active)
+        self.assertIn("1 connected", inventory.notice)
+        devices = [t for t in picker.main if t.ref.kind == "bluetooth-device"]
+        self.assertEqual(len({t.title for t in devices}), 2)
+        for target in devices:
+            self.assertIn(target.state["adapter"], target.title)
+            self.assertIn(target.state["address"], target.title)
+            self.assertIn(target.state["address"], target.filter_terms)
+            action = next(a for a in self.backend.actions(target.ref) if a.action_id == "set-device-trust")
+            self.assertIn(target.state["address"], action.confirmation)
+        self.assertEqual({inventory.find(ref).state["adapter"] for ref in picker.discovery.values()}, {"hci0", "hci1"})
+        self.peer.data[other][ADAPTER]["Powered"] = False
+        picker = PickerInventory.from_snapshot(self.backend.snapshot())
+        self.assertEqual([inventory.find(ref).state["adapter"] for ref in picker.discovery.values()], ["hci0"])
+        self.assertEqual(self.peer.calls, [])
+
+    def test_off_or_unknown_power_cannot_show_an_old_device_as_connected(self):
+        self.peer.data[self.peer.device][DEVICE]["Connected"] = True
+        for powered in (False, None):
+            with self.subTest(powered=powered):
+                self.peer.data[self.peer.adapter][ADAPTER]["Powered"] = powered
+                snapshot = self.backend.snapshot()
+                picker = PickerInventory.from_snapshot(snapshot)
+                self.assertFalse(picker.discovery)
+                self.assertEqual(picker.main[0].ref.kind, "bluetooth-adapter")
+                self.assertFalse(any(t.active for t in picker.main))
+                device = self.target("bluetooth-device")
+                self.assertFalse(device.state["connected"])
+                self.assertIsNone(device.state["battery_percent"])
+                self.assertNotIn("Connected", device.status)
+                self.assertFalse(self.backend.actions(device.ref))
+        self.assertEqual(self.peer.calls, [])
 
     def test_missing_properties_are_unknown_and_cannot_mutate(self):
         self.peer.data[self.peer.device][DEVICE].pop("Paired")

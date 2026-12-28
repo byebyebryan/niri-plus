@@ -88,6 +88,10 @@ installation below keeps its original behavior.
 - Bluetooth shows connected devices first. Devices with the same name
   show their addresses. When Bluetooth is off, open an adapter to reach
   its power controls.
+- To reconnect a trusted, paired device with a unique name, select it and
+  press **Enter** to open it. If **Connect** is highlighted, press **Enter**
+  again. A change in the device or its connection cancels that shortcut.
+  Other devices open on **Details**. Use **Tab** to choose an action.
 - Choose **Find devices** for a powered adapter to start discovery directly
   from the list. **Details** on that row shows the adapter without scanning.
   Press **Enter** on **Show results now** or wait up to 20 seconds.

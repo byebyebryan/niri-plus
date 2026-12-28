@@ -105,6 +105,7 @@ class BluetoothContracts(unittest.TestCase):
         devices = [t for t in picker.main if t.ref.kind == "bluetooth-device"]
         self.assertEqual(len({t.title for t in devices}), 2)
         for target in devices:
+            self.assertIs(target.state["unique_name"], False)
             self.assertIn(target.state["adapter"], target.title)
             self.assertIn(target.state["address"], target.title)
             self.assertIn(target.state["address"], target.filter_terms)
@@ -115,6 +116,38 @@ class BluetoothContracts(unittest.TestCase):
         picker = PickerInventory.from_snapshot(self.backend.snapshot())
         self.assertEqual([inventory.find(ref).state["adapter"] for ref in picker.discovery.values()], ["hci0"])
         self.assertEqual(self.peer.calls, [])
+
+    def test_connection_submission_rejects_renames_lost_trust_and_new_name_collisions(self):
+        device = self.peer.data[self.peer.device][DEVICE]
+        device["Trusted"] = True
+        original = self.target("bluetooth-device")
+        self.assertIs(original.state["unique_name"], True)
+        self.assertIn("Trusted", original.summary)
+        self.assertNotIn("Battery", original.summary)
+        for change in ("rename", "trust", "duplicate"):
+            with self.subTest(change=change):
+                request = self.request(original, "set-device-connection", desired_connected=True)
+                if change == "rename":
+                    device["Alias"] = "Someone else's speaker"
+                elif change == "trust":
+                    device["Trusted"] = False
+                else:
+                    duplicate = copy.deepcopy(self.peer.data[self.peer.device])
+                    duplicate[DEVICE].update(Address="44:55:66:77:88:99", Alias="ＦＩＸＴＵＲＥ   headphones")
+                    self.peer.data[self.peer.adapter + "/dev_44_55_66_77_88_99"] = duplicate
+                    self.assertIs(self.backend.target(original.ref).state["unique_name"], False)
+                self.assertEqual(self.backend.execute(request).kind, ResultKind.ERROR)
+                self.assertFalse(self.peer.calls)
+                device.update(Trusted=True, Alias="Fixture headphones")
+
+    def test_replacing_a_controller_at_the_same_path_invalidates_its_devices(self):
+        self.peer.data[self.peer.device][DEVICE]["Trusted"] = True
+        selected = self.target("bluetooth-device")
+        request = self.request(selected, "set-device-connection", desired_connected=True)
+        self.peer.data[self.peer.adapter][ADAPTER]["Address"] = "00:11:22:33:44:99"
+        self.assertNotEqual(self.target("bluetooth-device").ref, selected.ref)
+        self.assertEqual(self.backend.execute(request).kind, ResultKind.ERROR)
+        self.assertFalse(self.peer.calls)
 
     def test_off_or_unknown_power_cannot_show_an_old_device_as_connected(self):
         self.peer.data[self.peer.device][DEVICE]["Connected"] = True

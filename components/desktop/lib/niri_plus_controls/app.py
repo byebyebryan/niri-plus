@@ -324,6 +324,10 @@ class ControlsApp:
         if not actions:
             return actions, replace(state, action_id="")
         current = next((item for item in actions if item.action_id == state.action_id), None)
+        if current and current.action_id == "set-device-connection" and target:
+            shown = (state.visible_action_parameters or {}).get("device_revision")
+            if shown and shown != target.revision:
+                current = None
         if current is None:
             selected = next((item for item in actions if item.action_id == "details"), actions[0])
             return actions, replace(
@@ -519,6 +523,22 @@ class ControlsApp:
             selected_index=0,
         )
 
+    def _opening_action(self, listed: TargetSnapshot, target: TargetSnapshot) -> str:
+        """Only offer a second-Enter reconnect for the unchanged, familiar device."""
+        state = target.state
+        if (self.utility == Utility.BLUETOOTH and target.ref.kind == "bluetooth-device"
+                and target.ref == listed.ref and target.revision == listed.revision
+                and target.availability == Availability.AVAILABLE
+                and state.get("powered") is True and state.get("connected") is False
+                and state.get("paired") is True and state.get("trusted") is True
+                and state.get("unique_name") is True and state.get("address") not in {None, "", "Unknown"}):
+            for action in self._actions[target.ref]:
+                if (action.action_id == "set-device-connection" and action.enabled
+                        and action.kind == ActionKind.OPERATION and action.parameters.get("desired_connected") is True
+                        and action.parameters.get("device_revision") == target.revision):
+                    return action.action_id
+        return "details"
+
     def _accept(self, state: UIState, selected: tuple[str, Mapping[str, object]] | None) -> str | None:
         if state.page in {Page.LIST, Page.SAVED}:
             if state.page == Page.SAVED and selected and selected[0] == "back":
@@ -530,7 +550,8 @@ class ControlsApp:
                 return None
             entry = self._selected_target(selected)
             targets = self._list_targets(state.page)
-            if entry is None or self._find_index(targets, entry) is None:
+            index = self._find_index(targets, entry)
+            if entry is None or index is None:
                 return self._render(replace(state, notice="Select a listed device or connection first.")).render()
             if entry == SAVED:
                 return self._render(replace(state, page=Page.SAVED, return_target=None, notice="",
@@ -545,7 +566,7 @@ class ControlsApp:
                             return_previous=previous, return_next=following, notice="")
             if state.action_id == "details":
                 return self._render(replace(state, page=Page.DETAILS, return_page=state.page)).render()
-            state = replace(state, page=Page.TARGET, return_page=None, action_id="details")
+            state = replace(state, page=Page.TARGET, return_page=None, action_id=self._opening_action(targets[index], target))
             if entry in self._lists.discovery:
                 action = next((a for a in self._actions[ref] if a.action_id == "start-discovery" and a.enabled), None)
                 if not action or target.state.get("powered") is not True:
@@ -723,6 +744,9 @@ class ControlsApp:
         if state.target:
             self._target(state.target, fresh=True)
         page = self._operation_return_page(state)
+        if action_id == "set-device-connection":
+            # Repeating Enter after an operation must not reverse it or retry it.
+            action_id = "details"
         return self._render(replace(
             state, page=page, return_page=None if page == Page.TARGET else state.return_page,
             pending=None, pending_action="", pending_parameters={}, pending_revision="", confirmation="",

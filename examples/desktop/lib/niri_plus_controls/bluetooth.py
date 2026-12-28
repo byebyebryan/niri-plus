@@ -10,6 +10,7 @@ import json
 import threading
 import time
 from typing import Callable
+import unicodedata
 
 from .model import (
     ActionKind, ActionSpec, Availability, DetailFact, DetailsSnapshot,
@@ -27,6 +28,12 @@ CONNECTION_SECONDS = 25
 
 class BluetoothError(RuntimeError):
     pass
+
+
+def _name_key(title: str) -> str:
+    """Compare visible names only for ambiguity, never for device identity."""
+    text = unicodedata.normalize("NFKC", title).casefold()
+    return " ".join("".join(" " if unicodedata.category(c).startswith("C") else c for c in text).split())
 
 
 def _digest(value):
@@ -261,11 +268,11 @@ class BluetoothBackend:
                 adapter_path = properties.get("Adapter")
                 if adapter_path not in adapters:
                     continue
-                identity = [owner, path, adapter_path, properties.get("Address"), properties.get("AddressType")]
+                adapter_ref = adapter_refs[adapter_path]
+                identity = [adapter_ref.stable_id, path, properties.get("Address"), properties.get("AddressType")]
                 ref = TargetRef("bluetooth-device", _digest(identity))
                 devices.add(ref)
                 paired, connected, trusted = (properties.get(key) if type(properties.get(key)) is bool else None for key in ("Paired", "Connected", "Trusted"))
-                adapter_ref = adapter_refs[adapter_path]
                 powered = adapters[adapter_path].get("Powered")
                 if powered is not True:
                     if paired is False:
@@ -280,11 +287,16 @@ class BluetoothBackend:
                 raw_battery = interfaces.get(BATTERY, {}).get("Percentage")
                 battery = int(raw_battery) if connected and type(raw_battery) is int and 0 <= raw_battery <= 100 else None
                 title = str(properties.get("Alias") or properties.get("Name") or properties.get("Address") or "Bluetooth device")
-                status = "Connected" if connected is True else "Paired" if paired is True else "Not paired" if paired is False else "Pairing state unknown"
-                summary = " · ".join([
-                    "Paired" if connected is True and paired is True else "Disconnected" if connected is False else "Connection state unknown" if connected is None else "Not paired",
-                    f"{battery}% battery" if battery is not None else "Battery unknown",
-                ])
+                pairing = "Paired" if paired is True else "Not paired" if paired is False else "Pairing state unknown"
+                status = "Connected" if connected is True else pairing
+                if connected is True:
+                    summary = pairing + (f" · {battery}% battery" if battery is not None else " · Battery unknown")
+                elif connected is False:
+                    summary = "Found in search" if paired is False else "Disconnected"
+                    if paired is True and trusted is True:
+                        summary += " · Trusted"
+                else:
+                    summary = "Connection state unknown"
                 address = str(properties.get("Address") or "Unknown")
                 if powered is False:
                     summary = f"Adapter off · {adapter_path.rsplit('/', 1)[-1]}"
@@ -293,6 +305,7 @@ class BluetoothBackend:
                 elif len(adapters) > 1:
                     summary += f" · {adapter_path.rsplit('/', 1)[-1]}"
                 state = {"connected": connected, "paired": paired, "trusted": trusted, "address": address,
+                         "unique_name": bool(_name_key(title)),
                          "battery_percent": battery, "adapter": adapter_path.rsplit("/", 1)[-1], "powered": powered}
                 facts = (
                     DetailFact("Address", address),
@@ -304,7 +317,7 @@ class BluetoothBackend:
                 target = TargetSnapshot(ref, title[:4096], summary,
                                         Availability.UNKNOWN if any(value is None for value in (powered, paired, connected, trusted)) else Availability.AVAILABLE if powered else Availability.UNAVAILABLE,
                                         _digest([identity, title, state]), status=status, active=connected is True,
-                                        filter_terms=(state["adapter"], address, "paired" if paired else "unpaired", status),
+                                        filter_terms=(state["adapter"], address, "unpaired" if paired is False else pairing),
                                         state=state, facts=facts)
                 records[ref] = _Record(target, owner, path, adapter_path, properties)
                 if paired is False and connected is False:
@@ -330,14 +343,16 @@ class BluetoothBackend:
                         filter_terms=(name, "last seen"), state={"adapter": name, "address": last.state["address"]},
                         facts=tuple(f for f in last.facts if f.label in {"Address", "Adapter"}),
                     ))
-            names = Counter(" ".join(t.title.casefold().split()) for t in visible)
+            names = Counter(_name_key(t.title) for t in visible)
             for index, target in enumerate(visible):
-                if names[" ".join(target.title.casefold().split())] > 1:
+                if names[_name_key(target.title)] > 1:
                     adapter = str(target.state["adapter"])
                     suffix = str(target.state.get("address") or adapter)
                     if len(adapters) > 1 and suffix != adapter:
                         suffix += f" · {adapter}"
-                    visible[index] = replace(target, title=f"{target.title[:128]} · {suffix}")
+                    visible[index] = replace(target, title=f"{target.title[:128]} · {suffix}",
+                                             state={**target.state, "unique_name": False},
+                                             revision=_digest([target.revision, "ambiguous", suffix]))
                     if target.ref in records:
                         records[target.ref].target = visible[index]
             # A fresh Rofi process starts on row zero. Keep discoveries at the
@@ -407,7 +422,7 @@ class BluetoothBackend:
             desired = not state["connected"]
             actions.append(ActionSpec("set-device-connection", "Connect" if desired else "Disconnect",
                                ActionKind.OPERATION if desired else ActionKind.CONFIRM,
-                               {"desired_connected": desired},
+                               {"desired_connected": desired, "device_revision": target.revision},
                                confirmation="" if desired else f"Disconnect {target.title} on {state['adapter']}? Pairing and trust stay."))
         if state["paired"] is False:
             actions.append(ActionSpec("pair-device", "Pair", ActionKind.CONFIRM,
@@ -535,6 +550,8 @@ class BluetoothBackend:
                 if state["connected"] == desired:
                     result = OperationResult(ResultKind.COMPLETE, record.target.summary, record.target)
                 else:
+                    if request.expected_revision != record.target.revision:
+                        raise BluetoothError("Device changed. Review its connection options again.")
                     if desired and not state["paired"]:
                         raise BluetoothError("Pair the device before connecting")
                     self._generation += 1

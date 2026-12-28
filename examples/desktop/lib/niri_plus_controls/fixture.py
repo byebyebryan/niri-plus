@@ -174,9 +174,10 @@ class FixtureBackend(ControlsBackend):
                     TargetRef("bluetooth-device", "bluez:/org/bluez/hci0/dev_11_22_33_44_55_66"),
                     "BT speaker",
                     "bluetooth-device",
-                    {"paired": True, "trusted": False, "connected": False, "battery_percent": 54, "adapter": "hci0"},
-                    status="Paired · Disconnected · Battery 54%",
-                    details={"Adapter": "hci0", "Paired": "Yes", "Trusted": "No", "Connected": "No", "Battery": "54%"},
+                    {"paired": True, "trusted": True, "connected": False, "battery_percent": None, "adapter": "hci0",
+                     "powered": True, "address": "11:22:33:44:55:66", "unique_name": True},
+                    status="Paired · Disconnected · Battery unknown",
+                    details={"Adapter": "hci0", "Paired": "Yes", "Trusted": "Yes", "Connected": "No", "Battery": "Unknown"},
                     filter_terms=("paired", "disconnected", "hci0"),
                 ),
                 _Record(
@@ -221,6 +222,8 @@ class FixtureBackend(ControlsBackend):
         if record.kind == "bluetooth-device":
             connection = "Connected" if state.get("connected") else "Disconnected"
             paired = "Paired" if state.get("paired") else "Not paired"
+            if not state.get("connected"):
+                return f"{paired} · {connection}" + (" · Trusted" if state.get("trusted") else "")
             battery = state.get("battery_percent")
             battery_label = "Battery unknown" if battery is None else f"Battery {battery}%"
             return f"{paired} · {connection} · {battery_label}"
@@ -381,8 +384,9 @@ class FixtureBackend(ControlsBackend):
             ActionSpec(
                 "set-device-connection",
                 "Disconnect" if connected else "Connect",
-                ActionKind.OPERATION,
-                parameters={"desired_connected": not connected},
+                ActionKind.CONFIRM if connected else ActionKind.OPERATION,
+                parameters={"desired_connected": not connected, "device_revision": self._revision(record)},
+                confirmation=f"Disconnect {record.title}?" if connected else "",
             ),
         )
 
@@ -473,6 +477,7 @@ class FixtureBackend(ControlsBackend):
             if type(desired) is not bool:
                 return OperationResult(ResultKind.ERROR, "Bluetooth action has no explicit desired state")
             record.state["connected"] = desired
+            record.details["Connected"] = "Yes" if desired else "No"
             self._bump(record)
             return OperationResult(ResultKind.COMPLETE, "Bluetooth connection state updated", self._snapshot_target(record))
         if action == "set-adapter-power":

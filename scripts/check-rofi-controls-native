@@ -797,6 +797,25 @@ def native_inventory_navigation(utility, xtest, env, temp, theme, appearance):
     finish_menu(process, trace, stderr, stream, xtest, env)
 
 
+def native_bluetooth_reconnect(xtest, env, temp, theme, appearance):
+    process, trace, stderr, stream, _ = start_menu(Utility.BLUETOOTH, temp, env, theme, appearance)
+    xtest.type_text("speaker")
+    time.sleep(0.15)
+    target = "bluez:/org/bluez/hci0/dev_11_22_33_44_55_66"
+    for page, action, expected_count in (("target", "set-device-connection", 0), ("target", "details", 1),
+                                         ("details", "back", 1)):
+        frame = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == page,
+                               process=process, stderr=stderr)
+        state = frame["state"]
+        if state["target"]["stable_id"] != target or state["action_id"] != action:
+            raise RuntimeError("Bluetooth reconnect did not preserve its chosen speaker and next action")
+        requests = [(e["target"], e["action"], e["parameters"].get("desired_connected"))
+                    for e in frame["backend_events"] if e["event"] == "execute"]
+        if requests != [(target, "set-device-connection", True)] * expected_count:
+            raise RuntimeError("Return submitted an extra or misdirected Bluetooth operation")
+    finish_menu(process, trace, stderr, stream, xtest, env)
+
+
 def native_audio_adjustments(xtest, env, temp, theme, appearance):
     process, trace, stderr, stream, _ = start_menu(Utility.AUDIO, temp, env, theme, appearance)
     initial = next(item for item in read_trace(trace) if item.get("event") == "callback")
@@ -899,6 +918,7 @@ def main():
                 native_inventory_navigation(Utility.NETWORK, xtest, env, temp, theme, appearance)
             if args.only in {"all", "bluetooth"}:
                 native_inventory_navigation(Utility.BLUETOOTH, xtest, env, temp, theme, appearance)
+                native_bluetooth_reconnect(xtest, env, temp, theme, appearance)
             if args.only in {"all", "audio"}:
                 native_audio_adjustments(xtest, env, temp, theme, appearance)
         finally:

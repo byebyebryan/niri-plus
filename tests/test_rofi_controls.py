@@ -79,6 +79,72 @@ def row_info(frame):
 
 
 class ControlsFrontend(unittest.TestCase):
+    speaker = TargetRef("bluetooth-device", "bluez:/org/bluez/hci0/dev_11_22_33_44_55_66")
+
+    def test_two_enters_reconnect_a_known_device_and_extra_enter_stays_read_only(self):
+        app, backend = self.make(Utility.BLUETOOTH)
+        selected = selected_target(self.speaker)
+        pinned = callback(app, 1, selected)
+        self.assertIn("[Connect]", pinned)
+        self.assertFalse(backend.events)
+        result = callback(app, 1, selected)
+        self.assertIn("[Details]", result)
+        self.assertTrue(backend.target(self.speaker).active)
+        self.assertEqual(len(backend.events), 1)
+        self.assertEqual(backend.events[0]["action"], "set-device-connection")
+        self.assertIs(backend.events[0]["parameters"]["desired_connected"], True)
+        details = callback(app, 1, selected)
+        self.assertEqual(app._resume_state.page, Page.DETAILS)
+        self.assertIn("Connected", details)
+        self.assertEqual(len(backend.events), 1)
+
+    def test_only_a_known_unambiguous_disconnected_device_highlights_connect(self):
+        for changes in (
+            {"paired": False}, {"trusted": False}, {"trusted": None}, {"powered": False},
+            {"connected": True}, {"connected": None}, {"unique_name": False}, {"address": "Unknown"},
+        ):
+            with self.subTest(changes=changes):
+                backend = FixtureBackend(Utility.BLUETOOTH)
+                backend._records[self.speaker].state.update(changes)
+                app, _ = self.make(Utility.BLUETOOTH, backend)
+                selected = selected_target(self.speaker)
+                self.assertIn("[Details]", callback(app, 1, selected))
+                callback(app, 1, selected)
+                self.assertEqual(app._resume_state.page, Page.DETAILS)
+                self.assertFalse(backend.events)
+
+    def test_reconnect_rechecks_the_device_on_open_refresh_and_submit(self):
+        for phase in ("open", "refresh", "submit"):
+            for changes in ({"trusted": False}, {"unique_name": False}, {"connected": True}):
+                with self.subTest(phase=phase, changes=changes):
+                    app, backend = self.make(Utility.BLUETOOTH)
+                    selected = selected_target(self.speaker)
+                    if phase != "open":
+                        self.assertIn("[Connect]", callback(app, 1, selected))
+                    record = backend._records[self.speaker]
+                    record.state.update(changes)
+                    backend._bump(record)
+                    reviewed = callback(app, 10 if phase == "refresh" else 1, selected)
+                    self.assertIn("[Details]", reviewed)
+                    callback(app, 1, selected)
+                    self.assertEqual(app._resume_state.page, Page.DETAILS)
+                    self.assertFalse(backend.events)
+
+    def test_details_shortcut_and_failed_reconnect_do_not_leave_an_operation_selected(self):
+        app, backend = self.make(Utility.BLUETOOTH)
+        selected = selected_target(self.speaker)
+        callback(app, 16, selected)
+        details = callback(app, 1, selected)
+        self.assertEqual(app._resume_state.page, Page.DETAILS)
+        callback(app, 1, row_info(details)[-1])
+        self.assertFalse(backend.events)
+        self.assertIn("[Connect]", callback(app, 1, selected))
+        attempts = []
+        backend.execute = lambda request: attempts.append(request) or OperationResult(ResultKind.ERROR, "Fixture failed")
+        self.assertIn("[Details]", callback(app, 1, selected))
+        callback(app, 1, selected)
+        self.assertEqual(len(attempts), 1)
+
     def test_saved_networks_are_searchable_and_back_survives_a_filter(self):
         app, backend = self.make(Utility.NETWORK)
         home = callback(app, 0)

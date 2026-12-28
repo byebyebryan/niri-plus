@@ -164,10 +164,14 @@ def run_proof(lib_dir: Path) -> dict[str, object]:
         stages.append("private daemon and independent discovery client")
 
         adapter = find_target(backend, "bluetooth-adapter")
+        require(not any(t.title == "PIN fixture" for t in backend.snapshot().targets),
+                "another client's discovery made a cached unpaired device visible")
         start = next(item for item in backend.actions(adapter.ref) if item.action_id == "start-discovery")
         require(start.kind == ActionKind.OPERATION, "discovery must be an explicit adapter operation")
         result = backend.execute(request(invocation_id, adapter, start))
-        require(result.kind == ResultKind.COMPLETE, "owned StartDiscovery did not complete")
+        require(result.kind == ResultKind.PENDING, "owned StartDiscovery lost its pending result")
+        discovery = result.pending
+        wait_peer(lambda: any(t.title == "PIN fixture" for t in backend.snapshot().targets))
         require(service.counters["start_discovery"] == 2, "BlueZ did not retain per-sender discovery sessions")
         stages.append("StartDiscovery was issued by only the owned client")
 
@@ -287,7 +291,7 @@ def run_proof(lib_dir: Path) -> dict[str, object]:
 
         # A second sender's discovery reference survives the backend's close.
         adapter = find_target(backend, "bluetooth-adapter")
-        backend._stop_discovery(adapter.ref)
+        require(backend.cancel(discovery).kind == ResultKind.COMPLETE, "could not finish the owned discovery")
         require(service.counters["stop_discovery"] == 1, "owned StopDiscovery was not issued exactly once")
         require(service.stats()["active_discovery_clients"] == 1, "stopping the owned scan stopped another sender")
         # Prove target handles are bound to the original unique BlueZ owner.

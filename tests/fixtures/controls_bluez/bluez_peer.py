@@ -285,6 +285,12 @@ class BluezPeer:
             self.discoveries[sender] = self.discoveries.get(sender, 0) + 1
             self.adapter_properties["Discovering"] = True
             self.counters["start_discovery"] += 1
+            # The same cached objects can advertise again without being
+            # recreated. Model a real sighting during the requested scan.
+            for path, device in self.devices.items():
+                if device["properties"]["Paired"] is False:
+                    _connection.emit_signal(None, path, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                                            _variant("(sa{sv}as)", (DEVICE, {"RSSI": _variant("n", -52)}, [])))
         elif method == "StopDiscovery":
             count = self.discoveries.get(sender, 0)
             if count > 1:

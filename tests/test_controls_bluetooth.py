@@ -2,10 +2,11 @@ import copy
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components/desktop/lib"))
-from niri_plus_controls.bluetooth import ADAPTER, BATTERY, DEVICE, BluetoothBackend, BluetoothError
+from niri_plus_controls.bluetooth import ADAPTER, BATTERY, DEVICE, BluetoothBackend, BluetoothError, BluezBus
 from niri_plus_controls.model import Availability, OperationRequest, ResultKind
 
 
@@ -24,6 +25,11 @@ class OwnedBluezPeer:
         self.jobs = []
         self.fail = False
         self.closed = False
+        self.watchers = []
+
+    def watch_advertisements(self, owner, paths):
+        self.watchers.append(paths)
+        return lambda: self.watchers.remove(paths)
 
     def owner(self):
         if self.fail:
@@ -148,12 +154,110 @@ class BluetoothContracts(unittest.TestCase):
 
     def test_discovery_is_explicit_coalesced_and_only_owned_session_is_released(self):
         target = self.target("bluetooth-adapter")
-        for _ in range(2):
-            self.assertEqual(self.backend.execute(self.request(target, "start-discovery")).kind, ResultKind.COMPLETE)
+        first = self.backend.execute(self.request(target, "start-discovery"))
+        self.assertEqual(first.kind, ResultKind.PENDING)
+        self.assertEqual(self.backend.execute(self.request(target, "start-discovery")).pending, first.pending)
         self.assertEqual(sum(call[-1] == "StartDiscovery" for call in self.peer.calls), 1)
         self.backend.close()
         self.assertEqual(sum(call[-1] == "StopDiscovery" for call in self.peer.calls), 1)
         self.assertTrue(self.peer.closed)
+        self.assertFalse(self.peer.watchers)
+
+    def test_discovery_timeout_takes_final_inventory_before_release_and_keeps_results(self):
+        adapter = self.target("bluetooth-adapter")
+        scan = self.backend.execute(self.request(adapter, "start-discovery"))
+        path = self.peer.adapter + "/dev_01"
+        self.peer.data[path] = {DEVICE: dict(self.peer.data[self.peer.device][DEVICE],
+                                           Address="01:02:03:04:05:06", Alias="New buds", Paired=False)}
+        self.now = 30
+        # No intervening refresh or keyboard activity before the independent timer fires.
+        self.backend._stop_discovery(adapter.ref)
+        self.assertFalse(self.peer.watchers)
+        done = self.backend.refresh(scan.pending)
+        self.assertEqual(done.kind, ResultKind.COMPLETE)
+        self.assertEqual(done.target.title, "New buds")
+        self.assertTrue(self.backend.snapshot().find(done.target.ref))
+        self.assertEqual([event[-1] for event in self.peer.calls], ["StartDiscovery", "StopDiscovery"])
+        self.assertFalse(self.peer.jobs)
+
+    def test_lost_discovery_remains_identifiable_but_cannot_be_paired(self):
+        adapter = self.target("bluetooth-adapter")
+        scan = self.backend.execute(self.request(adapter, "start-discovery"))
+        path = self.peer.adapter + "/dev_02"
+        self.peer.data[path] = {DEVICE: dict(self.peer.data[self.peer.device][DEVICE],
+                                           Address="02:00:00:00:00:06", Alias="Passing device", Paired=False)}
+        device = self.backend.cancel(scan.pending).target
+        del self.peer.data[path]
+        unavailable = self.backend.snapshot().find(device.ref)
+        self.assertIsNotNone(unavailable)
+        self.assertEqual(unavailable.availability, Availability.UNAVAILABLE)
+        self.assertEqual(unavailable.title, "Passing device")
+        self.assertIn("Last seen", unavailable.summary)
+        self.assertFalse(self.backend.actions(device.ref))
+        self.assertEqual(self.backend.execute(self.request(device, "pair-device")).kind, ResultKind.ERROR)
+        self.assertFalse(self.peer.jobs)
+        self.backend.execute(self.request(adapter, "start-discovery"))
+        self.assertIsNone(self.backend.snapshot().find(device.ref))
+
+    def test_cached_devices_need_a_fresh_sighting_and_results_do_not_leak_to_a_new_scan(self):
+        self.peer.data[self.peer.device][DEVICE]["Paired"] = False
+        adapter = self.target("bluetooth-adapter")
+        first = self.backend.execute(self.request(adapter, "start-discovery"))
+        self.assertEqual(len(self.backend.snapshot().targets), 1)
+        self.peer.watchers[0].add(self.peer.device)
+        progress = self.backend.refresh(first.pending)
+        self.assertEqual(progress.kind, ResultKind.PENDING)
+        self.assertIn("1 found", progress.message)
+        self.assertEqual(self.backend.cancel(first.pending).kind, ResultKind.COMPLETE)
+        self.assertEqual(len(self.backend.snapshot().targets), 2)
+        second = self.backend.execute(self.request(adapter, "start-discovery"))
+        self.assertEqual(len(self.backend.snapshot().targets), 1)
+        self.backend.cancel(first.pending)
+        self.assertEqual(self.backend.refresh(second.pending).kind, ResultKind.PENDING)
+        self.assertEqual(len(self.peer.watchers), 1)
+        self.now = 31
+        self.assertEqual(self.backend.refresh(second.pending).kind, ResultKind.COMPLETE)
+        self.assertFalse(self.peer.watchers)
+        self.assertEqual(sum(call[-1] == "StopDiscovery" for call in self.peer.calls), 2)
+
+    def test_pairing_method_allows_the_full_interactive_wait(self):
+        bus = BluezBus.__new__(BluezBus)
+        bus.Gio = mock.Mock()
+        bus.context = mock.Mock()
+        bus.connection = mock.Mock()
+        bus._calls = {}
+        for method, expected in (("Connect", 25000), ("Disconnect", 25000), ("Pair", 120000)):
+            bus.start(self.peer.epoch, self.peer.device, DEVICE, method)
+            self.assertEqual(bus.connection.call.call_args.args[7], expected)
+
+    def test_pairing_resolves_a_random_address_without_a_duplicate_last_seen_row(self):
+        props = self.peer.data[self.peer.device][DEVICE]
+        props.update(Paired=False, AddressType="random")
+        adapter = self.target("bluetooth-adapter")
+        discovery = self.backend.execute(self.request(adapter, "start-discovery"))
+        self.peer.watchers[0].add(self.peer.device)
+        found = self.backend.cancel(discovery.pending).target
+        agent = mock.Mock(error="", challenge=None, display="")
+        self.peer.pairing_agent = lambda owner, path: agent
+        pending = self.backend.execute(self.request(found, "pair-device")).pending
+        props.update(Paired=True, Address="02:00:00:00:00:08", AddressType="public")
+        self.peer.jobs[0]["done"] = True
+        result = self.backend.refresh(pending)
+        self.assertEqual(result.kind, ResultKind.COMPLETE)
+        self.assertNotEqual(found.ref, result.target.ref)
+        self.assertIsNone(self.backend.snapshot().find(found.ref))
+        self.assertFalse(result.target.state["trusted"])
+        agent.close.assert_called_once()
+
+    def test_timeout_reconciles_a_late_observed_connection(self):
+        device = self.target("bluetooth-device")
+        pending = self.backend.execute(self.request(device, "set-device-connection", desired_connected=True)).pending
+        self.peer.data[self.peer.device][DEVICE]["Connected"] = True
+        self.now = 26
+        result = self.backend.refresh(pending)
+        self.assertEqual(result.kind, ResultKind.COMPLETE)
+        self.assertTrue(result.target.active)
+        self.assertEqual([call[-1] for call in self.peer.calls], ["Connect"])
 
     def test_discovery_close_does_not_send_to_replacement_daemon(self):
         target = self.target("bluetooth-adapter")

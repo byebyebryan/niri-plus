@@ -24,6 +24,7 @@ from .model import (
     TargetRef,
     TargetSnapshot,
     Utility,
+    _safe_parameters,
 )
 from .rofi import (
     ROFI_RETV_CUSTOM_1,
@@ -37,7 +38,6 @@ from .rofi import (
     ScriptRequest,
     message_for_actions,
     message_for_rows,
-    row_for_action,
     row_for_target,
     selected_info,
     _clean,
@@ -71,22 +71,6 @@ class Page(StrEnum):
     OPEN_WARNING = "open-warning"
     CONNECT_CHOICE = "connect-choice"
     PENDING = "pending"
-
-
-def _safe_parameters(value: Mapping[str, object]) -> dict[str, str | int | bool | None]:
-    result: dict[str, str | int | bool | None] = {}
-    for key, item in value.items():
-        if not isinstance(key, str) or not key or len(key) > 80:
-            raise ValueError("invalid action parameter key")
-        if any(word in key.casefold() for word in ("password", "secret", "credential", "token")):
-            raise ValueError("secret material cannot be stored in Rofi state")
-        if isinstance(item, str):
-            if len(item) > 512 or "\x00" in item:
-                raise ValueError("action parameter string is invalid")
-        elif item is not None and not isinstance(item, (bool, int)):
-            raise ValueError("action parameters must be JSON scalars")
-        result[key] = item
-    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,8 +200,8 @@ class ControlsApp:
         self.launch_advanced = False
         self._inventory: InventorySnapshot | None = None
         self._targets: dict[TargetRef, TargetSnapshot] = {}
-        self._details: dict[TargetRef, tuple[DetailFact, ...]] = {}
         self._actions: dict[TargetRef, tuple[ActionSpec, ...]] = {}
+        self._wifi_scans: dict[TargetRef, PendingRef] = {}
         self._resume_state: UIState | None = None
         self._authentication_prompt = ""
 
@@ -230,9 +214,7 @@ class ControlsApp:
                 self._refresh_inventory()
             elif state.target is not None and state.page != Page.PENDING:
                 target = self._target(state.target, fresh=True)
-                if target is not None:
-                    self._target_actions(target.ref, fresh=True)
-                elif state.page != Page.LIST:
+                if target is None and state.page != Page.LIST:
                     state = replace(state, notice="Pinned target is unavailable after credential entry; no new action was run.")
             # Every newly owned Rofi process starts with the newline protocol;
             # the RS delimiter is negotiated in this first response, regardless
@@ -265,18 +247,20 @@ class ControlsApp:
     def _refresh_inventory(self) -> InventorySnapshot:
         self._inventory = self.backend.snapshot(self.utility)
         self._targets = {item.ref: item for item in self._inventory.targets}
+        self._actions.clear()
         return self._inventory
 
     def _target(self, ref: TargetRef, *, fresh: bool = False) -> TargetSnapshot | None:
-        target = self.backend.target(ref) if fresh else self._targets.get(ref)
+        if not fresh:
+            return self._targets.get(ref)
+        target, actions = self.backend.inspect_target(ref)
         if target is not None:
             self._targets[ref] = target
+            self._actions[ref] = tuple(actions)
+        else:
+            self._targets.pop(ref, None)
+            self._actions.pop(ref, None)
         return target
-
-    def _target_actions(self, ref: TargetRef, *, fresh: bool = False) -> tuple[ActionSpec, ...]:
-        if fresh or ref not in self._actions:
-            self._actions[ref] = tuple(self.backend.actions(ref))
-        return self._actions[ref]
 
     def _list_targets(self) -> tuple[TargetSnapshot, ...]:
         if self._inventory is None:
@@ -298,7 +282,7 @@ class ControlsApp:
         if state.page == Page.TARGET:
             if target is None:
                 return (ActionSpec("details", "Details", ActionKind.DETAIL), ActionSpec("back", "Back", ActionKind.BACK))
-            native = self._target_actions(target.ref)
+            native = self._actions.get(target.ref, ())
             if target.availability != Availability.AVAILABLE:
                 native = ()
             if self.utility == Utility.AUDIO:
@@ -314,15 +298,21 @@ class ControlsApp:
                 ActionSpec("back", "Back", ActionKind.BACK),
             )
         if state.page == Page.ADJUST and target is not None:
-            native = self._target_actions(target.ref)
+            native = self._actions.get(target.ref, ())
             adjust_ids = {"volume-up", "volume-down", "mute"}
             actions = [item for item in native if item.action_id in adjust_ids]
             actions.append(ActionSpec("back", "Back", ActionKind.BACK))
             return tuple(actions)
         if state.page == Page.PENDING:
+            if state.pending_action == "start-discovery":
+                return (ActionSpec("show-results", "Show results now", ActionKind.OPERATION), PENDING_ACTIONS[0])
             if state.pending_action == "pair-device":
                 return (PENDING_ACTIONS[0], ActionSpec("cancel-pairing", "Cancel pairing", ActionKind.OPERATION))
-            return PENDING_BLUETOOTH_ACTIONS if self.utility == Utility.BLUETOOTH else PENDING_ACTIONS
+            if self.utility == Utility.BLUETOOTH:
+                return PENDING_BLUETOOTH_ACTIONS
+            if state.pending_action == "connect" and (state.pending_parameters or {}).get("can_cancel_connection"):
+                return PENDING_ACTIONS
+            return (PENDING_ACTIONS[0],)
         return ()
 
     def _active_action(self, state: UIState, target: TargetSnapshot | None) -> tuple[tuple[ActionSpec, ...], UIState]:
@@ -377,7 +367,10 @@ class ControlsApp:
                 index = 0 if targets else None
             actions, state = self._active_action(state, None)
             self._resume_state = state
-            context = self._inventory.notice if self._inventory and self._inventory.notice else f"{len(targets)} devices · refresh with Alt+R"
+            context = self._inventory.notice if self._inventory else ""
+            if not context:
+                noun = "entries" if self.utility == Utility.NETWORK else "devices"
+                context = f"{len(targets)} {noun} · refresh with Alt+R"
             message = message_for_actions(actions, state.action_id, context, state.notice, self.appearance)
             return RofiFrame(
                 prompt=self._prompt(state),
@@ -386,9 +379,20 @@ class ControlsApp:
                 rows=rows,
                 selected_index=index,
                 initial=initial,
+                filter_rows=True,
             )
 
         target = self._target(state.target) if state.target else None
+        if state.target and target is None and state.page not in {Page.PENDING, Page.AUTH_CONFIRM}:
+            # Never leave a stale operation or decision on a vanished target.
+            # Keep the opaque ref for Refresh and the return location for Back.
+            state = replace(state, page=Page.DETAILS, action_id="back", return_page=Page.LIST,
+                            pending=None, pending_action="", pending_parameters={}, confirmation="",
+                            visible_action_label="Back", visible_action_parameters={},
+                            notice="Target unavailable. Refresh with Alt+R or return to the list.")
+            self._resume_state = state
+            return RofiFrame(self._prompt(state), message_for_rows("details", "", state.notice, self.appearance),
+                             state.payload(), [self._back_row(state.target, "Return to the list")], selected_index=0)
         if state.page in {Page.TARGET, Page.ADJUST, Page.PENDING}:
             actions, state = self._active_action(state, target)
             rows: list[RofiRow]
@@ -411,24 +415,13 @@ class ControlsApp:
             )
 
         if state.page == Page.DETAILS:
-            facts = self._details.get(state.target, ()) if state.target else ()
-            if state.target and state.target not in self._details:
-                details = self.backend.details(state.target)
-                if details:
-                    facts = details.facts
-                    self._details[state.target] = facts
-                    if target is not None:
-                        target = replace(target, revision=details.revision, facts=facts)
-                        self._targets[state.target] = target
-                else:
-                    self._details[state.target] = ()
-                    state = replace(state, notice=state.notice or "Details could not be read from the native service.")
+            # Every adapter returns the facts with its target. Use exactly the
+            # same observation for the header and rows, including after Alt+R.
+            facts = target.facts if target else ()
             rows = [self._fact_row(state.target, fact) for fact in facts if state.target]
             if not facts:
                 rows.append(self._message_row("No detail facts available", "The native source returned no details", selectable=False))
             rows.append(self._back_row(state.target, "Back to previous view"))
-            rows[-1] = replace(rows[-1], permanent=True)
-            rows_spec = (ActionSpec("back", "Back", ActionKind.BACK),)
             state = replace(state, action_id="back", visible_action_label="Back", visible_action_parameters={})
             self._resume_state = state
             return RofiFrame(
@@ -436,7 +429,7 @@ class ControlsApp:
                 message=message_for_rows(state.page.value, self._context_for(target, state), state.notice, self.appearance),
                 state=state.payload(),
                 rows=rows,
-                selected_index=len(rows) - 1,
+                selected_index=0 if facts else len(rows) - 1,
             )
 
         if state.page in {Page.CONFIRM, Page.OPEN_WARNING}:
@@ -444,7 +437,7 @@ class ControlsApp:
         if state.page == Page.AUTH_CONFIRM:
             rows = [RofiRow(label, f"<b>{label}</b>",
                             {"schema_version": 1, "row": "choice", "decision": decision,
-                             "target": state.target.to_json() if state.target else None}, permanent=True)
+                             "target": state.target.to_json() if state.target else None})
                     for decision, label in (("cancel", "Cancel pairing"), ("confirm", "Confirm matching code / authorize"))]
             self._resume_state = state
             return RofiFrame(prompt=self._prompt(state, target, "Pairing"),
@@ -467,11 +460,10 @@ class ControlsApp:
             display="<b>Cancel</b>\n<span size=\"smaller\">Return without changing anything</span>",
             info={"schema_version": 1, "row": "choice", "decision": "cancel", "target": target.ref.to_json() if target else None},
             meta=_clean(f"Cancel {target.title if target else ''} {state.confirmation}"),
-            permanent=True,
         )
         confirm_label = self._confirmation_label(state, target)
         if state.page == Page.OPEN_WARNING:
-            confirm_label = "Continue with unsecured Wi-Fi"
+            confirm_label = "Switch to unsecured Wi-Fi" if state.pending_parameters.get("replace_fingerprint") else "Continue with unsecured Wi-Fi"
         confirm = RofiRow(
             text=_clean(confirm_label, limit=512),
             display=f"<b>{_escape(confirm_label, limit=512)}</b>\n<span size=\"smaller\">{_escape(state.confirmation or 'Confirm this operation')}</span>",
@@ -500,7 +492,6 @@ class ControlsApp:
                 display=f"<b>{_escape(label)}</b>\n<span size=\"smaller\">{_escape(detail)}</span>",
                 info={"schema_version": 1, "row": "choice", "persistence": key, "target": target.ref.to_json() if target else None},
                 meta=_clean(f"{label} {detail} {target.title if target else ''}"),
-                permanent=key == "cancel",
             )
             for key, label, detail in choices
         ]
@@ -541,9 +532,7 @@ class ControlsApp:
                     return_next=following,
                     notice="",
                 )
-                self._load_details(ref)
             else:
-                self._target_actions(ref, fresh=True)
                 state = replace(
                     state,
                     page=Page.TARGET,
@@ -567,10 +556,10 @@ class ControlsApp:
                     return self._return_from_adjust(state)
                 return self._return_to_parent(state)
             if state.action_id == "details":
-                self._load_details(ref)
+                self._target(ref, fresh=True)
                 return self._render(replace(state, page=Page.DETAILS, return_page=state.page, action_id="back", notice=""), selected=selected).render()
             if state.action_id == "adjust" and state.page == Page.TARGET and self.utility == Utility.AUDIO:
-                self._target_actions(ref, fresh=True)
+                self._target(ref, fresh=True)
                 return self._render(replace(state, page=Page.ADJUST, return_page=Page.TARGET, action_id="volume-up", notice=""), selected=selected).render()
             action = self._fresh_action(state)
             if action is None:
@@ -580,116 +569,84 @@ class ControlsApp:
                     replace(state, notice=action.disabled_reason or f"{action.label} is unavailable; no operation was run."),
                     selected=selected,
                 ).render()
-            if action.kind == ActionKind.CONFIRM:
-                return self._render(
-                    replace(
-                        state,
-                        page=Page.CONFIRM,
-                        return_page=state.page,
-                        pending_action=action.action_id,
-                        pending_parameters=dict(action.parameters),
-                        pending_revision=self._target(ref, fresh=True).revision if self._target(ref) else "",
-                        confirmation=action.confirmation or f"Confirm {action.label.lower()}?",
-                        notice="",
-                    ),
-                    selected=selected,
-                ).render()
             target = self._target(ref)
             if target is None:
                 return self._render(replace(state, notice="Pinned target is no longer available.")).render()
-            if action.action_id == "connect" and target.state.get("security") == "open":
-                return self._render(replace(state, page=Page.OPEN_WARNING, return_page=state.page,
-                    pending_action=action.action_id, pending_parameters=dict(action.parameters), pending_revision=target.revision,
-                    confirmation=f"{target.title} on {target.state.get('interface', 'the selected adapter')} is unsecured Wi-Fi. This network does not encrypt wireless traffic. Continue?",
-                    notice="")).render()
-            if action.action_id == "connect" and self._requires_persistence_choice(ref):
-                return self._render(replace(state, page=Page.CONNECT_CHOICE, return_page=state.page, action_id="cancel", notice=""), selected=selected).render()
-            return self._execute(state, action, selected)
+            if action.label != state.visible_action_label or dict(action.parameters) != dict(state.visible_action_parameters or {}):
+                return self._render(replace(state, notice="Observed state changed. Review the updated action before continuing."), selected=selected).render()
+            connect = action.action_id == "connect"
+            unsecured = connect and target.state.get("security") == "open"
+            if unsecured or action.kind == ActionKind.CONFIRM or (connect and self._requires_persistence_choice(ref)):
+                decision = replace(state, return_page=state.page, pending_action=action.action_id,
+                                   pending_parameters=dict(action.parameters), pending_revision=target.revision, notice="")
+                if unsecured:
+                    adapter = target.state.get("interface") or target.state.get("adapter") or "the selected adapter"
+                    name = target.title.removesuffix(f" · {adapter}")[:160]
+                    context = action.confirmation or f"‘{name}’ on {adapter} is unsecured Wi-Fi."
+                    decision = replace(decision, page=Page.OPEN_WARNING,
+                                       confirmation=f"{context} This network does not encrypt wireless traffic.")
+                elif action.kind == ActionKind.CONFIRM:
+                    decision = replace(decision, page=Page.CONFIRM,
+                                       confirmation=action.confirmation or f"Confirm {action.label.lower()}?")
+                else:
+                    decision = replace(decision, page=Page.CONNECT_CHOICE, action_id="cancel", confirmation="")
+                return self._render(decision).render()
+            return self._submit(state, action, target.revision)
 
         if state.page == Page.DETAILS:
             row = selected[0] if selected else None
-            if row == "back":
+            if row in {"back", "fact"}:
                 return self._return_to_parent(state)
-            return self._render(replace(state, notice="Choose the Back row to return."), selected=selected).render()
+            return self._render(replace(state, notice="Press Enter to return."), selected=selected).render()
+
+        row_info = selected[1] if selected and selected[0] == "choice" else {}
+        if state.page in {Page.AUTH_CONFIRM, Page.CONFIRM, Page.OPEN_WARNING, Page.CONNECT_CHOICE}:
+            if not state.target or row_info.get("target") != state.target.to_json():
+                return self._render(replace(state, notice="Choose a row for this target. Nothing was submitted.")).render()
 
         if state.page == Page.AUTH_CONFIRM:
-            info = selected[1] if selected else {}
-            if state.pending is None or info.get("target") != (state.target.to_json() if state.target else None):
-                return self._render(replace(state, notice="Pairing confirmation target changed; no reply was sent.")).render()
-            if info.get("decision") not in {"confirm", "cancel"}:
+            if state.pending is None or row_info.get("decision") not in {"confirm", "cancel"}:
                 return self._render(state).render()
             self._authentication_prompt = ""
-            result = self.backend.respond_confirmation(state.pending, info["decision"] == "confirm")
+            result = self.backend.respond_confirmation(state.pending, row_info["decision"] == "confirm")
             return self._handle_operation_result(state, result, state.pending_action)
 
         if state.page in {Page.CONFIRM, Page.OPEN_WARNING}:
-            row_info = selected[1] if selected else {}
-            if row_info.get("target") is not None and TargetRef.from_json(row_info["target"]) != state.target:
-                return self._render(replace(state, notice="Confirmation target changed; no operation was run."), selected=selected).render()
             if row_info.get("decision") == "cancel":
                 return self._return_to_parent(replace(state, action_id=state.pending_action, notice="Cancelled; no change was submitted."))
             if row_info.get("decision") == "confirm":
-                target = self._target(state.target, fresh=True) if state.target else None
-                action = self._current_action(state.pending_action, state.target, fresh=True) if state.target else None
-                if target is None or action is None:
-                    return self._return_to_parent(replace(state, action_id="details", notice="Target changed during confirmation; review current state."))
-                if dict(action.parameters) != dict(state.pending_parameters):
-                    self._target_actions(target.ref, fresh=True)
-                    return self._return_to_parent(replace(state, action_id=action.action_id, notice="Target state changed; review the updated action before retrying."))
-                if state.page == Page.OPEN_WARNING:
-                    if target.state.get("security") != "open" or target.revision != state.pending_revision:
-                        return self._return_to_parent(replace(state, action_id="connect", notice="Network security or identity changed; review it before connecting."))
-                    if self._requires_persistence_choice(target.ref):
-                        return self._render(replace(state, page=Page.CONNECT_CHOICE, return_page=state.return_page,
-                                                   action_id="cancel", notice="")).render()
-                return self._submit(state, action, target.revision)
+                action = self._reviewed_action(state)
+                if action is None:
+                    return self._return_to_parent(replace(state, notice="State changed during confirmation. Review the updated action."))
+                if action.action_id == "connect" and self._requires_persistence_choice(state.target):
+                    return self._render(replace(state, page=Page.CONNECT_CHOICE, action_id="cancel", notice="")).render()
+                return self._submit(state, action, state.pending_revision)
             return self._render(replace(state, notice="Choose Cancel or the named confirmation row."), selected=selected).render()
 
         if state.page == Page.CONNECT_CHOICE:
-            row_info = selected[1] if selected else {}
-            if row_info.get("target") is not None and TargetRef.from_json(row_info["target"]) != state.target:
-                return self._render(replace(state, notice="Connection target changed; no request was submitted."), selected=selected).render()
             persistence = row_info.get("persistence")
             if persistence == "cancel":
                 return self._return_to_parent(replace(state, action_id="connect", notice="Cancelled; no connection was submitted."))
             if persistence in {"remember", "once"}:
-                action = self._current_action("connect", state.target, fresh=True) if state.target else None
-                target = self._target(state.target, fresh=True) if state.target else None
-                if action is None or target is None:
-                    return self._render(replace(state, page=state.parent_page or Page.TARGET, action_id="details", notice="Network is no longer available."), selected=selected).render()
-                if not self._requires_persistence_choice(target.ref):
-                    return self._return_to_parent(replace(state, action_id="connect", notice="Network profile state changed; review the current connection action."))
+                action = self._reviewed_action(state)
+                if action is None or action.action_id != "connect" or not self._requires_persistence_choice(state.target):
+                    return self._return_to_parent(replace(state, notice="The connection changed. Review the current network before connecting."))
                 parameters = dict(action.parameters)
                 parameters.pop("persistence_choice_required", None)
                 parameters["persistence"] = str(persistence)
-                return self._submit(state, replace(action, parameters=parameters), target.revision)
+                return self._submit(state, replace(action, parameters=parameters), state.pending_revision)
             return self._render(replace(state, notice="Choose remember, once, or Cancel."), selected=selected).render()
 
         if state.page == Page.PENDING:
             if state.action_id == "close-menu":
                 return None
-            if state.action_id in {"cancel-connection", "stop-waiting", "cancel-pairing"}:
+            if state.action_id in {"cancel-connection", "stop-waiting", "cancel-pairing", "show-results"}:
                 if state.pending is None:
                     return self._render(replace(state, notice="No owned pending request is available to cancel."), selected=selected).render()
-                result = self.backend.cancel(state.pending)
-                if result.kind == ResultKind.CANCELLED:
-                    if result.target:
-                        self._targets[result.target.ref] = result.target
-                    return self._return_to_parent(replace(state, action_id=state.pending_action or "connect", pending=None, notice=result.message or "Connection cancellation completed."))
-                return self._handle_pending_result(state, result)
+                return self._handle_pending_result(state, self.backend.cancel(state.pending))
             return self._render(replace(state, notice="Choose Close menu or the pending operation action."), selected=selected).render()
 
         return self._render(replace(state, notice="No action is available on this page."), selected=selected).render()
-
-    def _execute(self, state: UIState, action: ActionSpec, selected: tuple[str, Mapping[str, object]] | None) -> str:
-        target = self._target(state.target, fresh=True) if state.target else None
-        current = self._current_action(action.action_id, state.target, fresh=True) if state.target else None
-        if target is None or current is None:
-            return self._render(replace(state, notice="The selected target or operation is no longer available."), selected=selected).render()
-        if dict(current.parameters) != dict(state.visible_action_parameters or {}):
-            self._target_actions(target.ref, fresh=True)
-            return self._render(replace(state, notice="Observed state changed; the action label was updated. Review before continuing."), selected=selected).render()
-        return self._submit(state, current, target.revision)
 
     def _submit(self, state: UIState, action: ActionSpec, revision: str) -> str:
         if state.target is None:
@@ -702,34 +659,30 @@ class ControlsApp:
             expected_revision=revision,
             parameters=dict(action.parameters),
         )
-        result = self.backend.execute(request)
-        if result.kind == ResultKind.NEEDS_SECRET:
-            if result.pending is None:
-                return self._render(replace(state, notice="Backend requested a credential without an owned request." )).render()
-            if result.persistence_required:
-                self.backend.cancel(result.pending)
-                return self._render(replace(state, notice="Backend needs a persistence choice before credentials; no request was submitted." )).render()
-            raw_secret = self.prompt_secret(result.secret_prompt or "Network password")
-            if raw_secret is None or len(raw_secret) == 0:
-                self.backend.cancel(result.pending)
-                page = self._operation_return_page(state)
-                return self._render(replace(state, page=page, return_page=None if page == Page.TARGET else state.return_page, notice="Credential entry cancelled; no connection was submitted." )).render()
-            stream = io.BytesIO(raw_secret)
-            try:
-                secret_result = self.backend.provide_secret(result.pending, stream)
-            finally:
+        return self._handle_operation_result(state, self.backend.execute(request), action.action_id)
+
+    def _provide_credential(self, result: OperationResult) -> OperationResult:
+        if result.pending is None:
+            return OperationResult(ResultKind.ERROR, "Missing credential request.")
+        if result.persistence_required:
+            self.backend.cancel(result.pending)
+            return OperationResult(ResultKind.ERROR, "Choose how to save the connection before entering a password.")
+        raw = self.prompt_secret(result.secret_prompt or "Network password")
+        if not raw:
+            return self.backend.cancel(result.pending)
+        try:
+            with io.BytesIO(raw) as stream:
                 try:
-                    view = stream.getbuffer()
-                    view[:] = b"\x00" * len(view)
-                    view.release()
-                except (BufferError, ValueError):
-                    pass
-                stream.close()
-                raw_secret[:] = b"\x00" * len(raw_secret)
-            return self._handle_operation_result(state, secret_result, action.action_id)
-        return self._handle_operation_result(state, result, action.action_id)
+                    return self.backend.provide_secret(result.pending, stream)
+                finally:
+                    with stream.getbuffer() as view:
+                        view[:] = b"\x00" * len(view)
+        finally:
+            raw[:] = b"\x00" * len(raw)
 
     def _handle_operation_result(self, state: UIState, result: OperationResult, action_id: str) -> str:
+        if result.kind == ResultKind.NEEDS_SECRET:
+            result = self._provide_credential(result)
         self._authentication_prompt = result.confirmation_prompt or result.display_prompt
         if result.target:
             self._targets[result.target.ref] = result.target
@@ -745,63 +698,41 @@ class ControlsApp:
                     return_page=return_page,
                     pending=result.pending,
                     pending_action=action_id,
-                    pending_parameters={},
+                    pending_parameters={"can_cancel_connection": result.can_cancel_connection},
                     pending_revision=result.target.revision if result.target else "",
+                    confirmation="",
                     pending_polls=0,
-                    action_id="close-menu",
+                    action_id="show-results" if action_id == "start-discovery" else "close-menu",
                     notice=result.message,
                 )
             ).render()
-        if result.kind in {ResultKind.COMPLETE, ResultKind.CANCELLED}:
-            self._target_actions(result.target.ref, fresh=True) if result.target else None
-            page = self._operation_return_page(state)
-            return self._render(replace(state, page=page, return_page=None if page == Page.TARGET else state.return_page, pending=None, action_id=action_id, pending_action="", notice=result.message)).render()
-        if result.kind == ResultKind.NEEDS_SECRET:
-            return self._render(replace(state, notice="Credential request needs a follow-up action." )).render()
+        if action_id in {"start-discovery", "rescan"} and result.kind == ResultKind.COMPLETE:
+            return self._return_to_parent(replace(
+                state, return_page=Page.LIST, notice=result.message,
+                return_target=result.target.ref if result.target else state.return_target,
+            ))
+        if action_id == "pair-device" and result.kind == ResultKind.COMPLETE and result.target:
+            # BlueZ may resolve a random address to a new identity after pairing.
+            state = replace(state, target=result.target.ref, return_target=result.target.ref)
+        if state.target:
+            self._target(state.target, fresh=True)
         page = self._operation_return_page(state)
-        return self._render(replace(state, page=page, return_page=None if page == Page.TARGET else state.return_page, pending=None, action_id=action_id, notice=result.message or "Operation failed; observed state was not changed." )).render()
+        return self._render(replace(
+            state, page=page, return_page=None if page == Page.TARGET else state.return_page,
+            pending=None, pending_action="", pending_parameters={}, pending_revision="", confirmation="",
+            action_id=action_id, notice=result.message,
+        )).render()
 
     def _handle_pending_result(self, state: UIState, result: OperationResult) -> str:
-        self._authentication_prompt = result.confirmation_prompt or result.display_prompt
-        if result.kind == ResultKind.NEEDS_CONFIRMATION:
+        if result.kind != ResultKind.PENDING:
             return self._handle_operation_result(state, result, state.pending_action)
-        if result.kind == ResultKind.COMPLETE:
-            if result.target:
-                self._targets[result.target.ref] = result.target
-                self._target_actions(result.target.ref, fresh=True)
-            page = state.return_page or state.parent_page or Page.TARGET
-            return self._render(replace(state, page=page, return_page=None if page == Page.TARGET else state.return_page, pending=None, action_id=state.pending_action or "details", notice=result.message)).render()
-        if result.kind == ResultKind.NEEDS_SECRET:
-            if result.pending is None:
-                return self._render(replace(state, notice="Backend requested a credential without an owned request." )).render()
-            raw_secret = self.prompt_secret(result.secret_prompt or "Network password")
-            if raw_secret is None or len(raw_secret) == 0:
-                cancelled = self.backend.cancel(result.pending)
-                if cancelled.kind == ResultKind.CANCELLED:
-                    return self._return_to_parent(
-                        replace(state, action_id=state.pending_action or "connect", pending=None, notice="Credential entry cancelled; connection request cancelled.")
-                    )
-                return self._render(replace(state, pending_polls=min(MAX_PENDING_POLLS, state.pending_polls + 1), notice="Credential entry cancelled; request cancellation was requested." )).render()
-            stream = io.BytesIO(raw_secret)
-            try:
-                next_result = self.backend.provide_secret(result.pending, stream)
-            finally:
-                try:
-                    view = stream.getbuffer()
-                    view[:] = b"\x00" * len(view)
-                    view.release()
-                except (BufferError, ValueError):
-                    pass
-                stream.close()
-                raw_secret[:] = b"\x00" * len(raw_secret)
-            return self._handle_operation_result(state, next_result, state.pending_action)
-        if result.kind == ResultKind.PENDING:
-            if state.pending_polls + 1 >= MAX_PENDING_POLLS:
-                return self._render(replace(state, pending_polls=MAX_PENDING_POLLS, notice="Status unknown after the bounded observation window. Reopen to read current state." )).render()
-            return self._render(replace(state, pending_polls=state.pending_polls + 1, notice=result.message or "Still in progress." )).render()
-        if result.kind in {ResultKind.ERROR, ResultKind.UNAVAILABLE, ResultKind.CANCELLED}:
-            return self._handle_operation_result(state, result, state.pending_action)
-        return self._render(replace(state, notice="Unknown pending result; no follow-up was started." )).render()
+        self._authentication_prompt = result.display_prompt
+        polls = min(MAX_PENDING_POLLS, state.pending_polls + 1)
+        notice = result.message or "Still in progress."
+        if polls == MAX_PENDING_POLLS:
+            notice = "Status unknown after the bounded observation window. Reopen to read current state."
+        return self._render(replace(state, pending_polls=polls, notice=notice,
+                                    pending_parameters={"can_cancel_connection": result.can_cancel_connection})).render()
 
     def _poll_pending(self, state: UIState) -> str:
         if state.page != Page.PENDING or state.pending is None:
@@ -811,14 +742,6 @@ class ControlsApp:
         result = self.backend.refresh(state.pending)
         if result.target:
             self._targets[result.target.ref] = result.target
-        if result.kind == ResultKind.COMPLETE:
-            if result.target:
-                self._target_actions(result.target.ref, fresh=True)
-            return self._render(replace(state, page=state.return_page or state.parent_page or Page.TARGET, return_page=None, pending=None, action_id=state.pending_action or "details", notice=result.message)).render()
-        if result.kind == ResultKind.NEEDS_SECRET:
-            return self._handle_pending_result(state, result)
-        if result.kind == ResultKind.PENDING:
-            return self._handle_pending_result(state, result)
         return self._handle_pending_result(state, result)
 
     @staticmethod
@@ -832,18 +755,26 @@ class ControlsApp:
         return state.return_page or Page.TARGET
 
     def _refresh(self, state: UIState, selected: tuple[str, Mapping[str, object]] | None) -> str:
-        if state.page in {Page.PENDING, Page.AUTH_CONFIRM}:
+        if state.page == Page.PENDING:
             return self._poll_pending(state)
+        if state.page == Page.AUTH_CONFIRM and state.pending:
+            return self._handle_operation_result(state, self.backend.refresh(state.pending), state.pending_action)
+        if state.page in {Page.CONFIRM, Page.OPEN_WARNING, Page.CONNECT_CHOICE}:
+            if not self._reviewed_action(state):
+                return self._return_to_parent(replace(state, notice="State changed. Review the updated action."))
+            return self._render(replace(state, notice="Target state refreshed.")).render()
         if state.page == Page.LIST:
             self._refresh_inventory()
-            notice = self._scan_selected_adapter(self._selected_target(selected)) or "Inventory refreshed."
-            self._refresh_inventory()
-            return self._render(replace(state, notice=notice), selected=selected).render()
+            notice = self._scan_selected_adapter(self._selected_target(selected))
+            if notice:
+                self._refresh_inventory()
+            return self._render(replace(state, notice=notice or "Inventory refreshed."), selected=selected).render()
         if state.target is not None:
             target = self._target(state.target, fresh=True)
             if target is not None:
-                self._target_actions(target.ref, fresh=True)
                 notice = self._scan_selected_adapter(target.ref) if state.page == Page.TARGET else ""
+                if notice:
+                    self._target(target.ref, fresh=True)
                 state = replace(state, notice=notice or "Target state refreshed.")
             else:
                 state = replace(state, notice="Pinned target is unavailable; return to the list to choose another.")
@@ -866,12 +797,19 @@ class ControlsApp:
                        and item.state.get("device_path") == device_path), None)
         if device is None:
             return ""
-        action = next((item for item in self.backend.actions(device.ref)
-                       if item.action_id == "rescan" and item.enabled), None)
-        if action is None:
-            return ""
-        result = self.backend.execute(OperationRequest(self.invocation_id, str(uuid.uuid4()), device.ref,
-                                                       action.action_id, device.revision, action.parameters))
+        pending = self._wifi_scans.pop(device.ref, None)
+        if pending:
+            result = self.backend.refresh(pending)
+        else:
+            action = next((item for item in self.backend.actions(device.ref)
+                           if item.action_id == "rescan" and item.enabled), None)
+            if action is None:
+                return ""
+            result = self.backend.execute(OperationRequest(self.invocation_id, str(uuid.uuid4()), device.ref,
+                                                           action.action_id, device.revision, action.parameters))
+        if result.kind == ResultKind.PENDING and result.pending:
+            self._wifi_scans[device.ref] = result.pending
+            return f"{result.message} Alt+R to check results."
         return result.message or "Scan requested for the selected Wi-Fi adapter; refresh to read results."
 
     def _cycle(
@@ -904,35 +842,34 @@ class ControlsApp:
         target = self._target(state.target, fresh=True)
         if target is None or target.availability != Availability.AVAILABLE:
             return None
-        self._target_actions(state.target, fresh=True)
         actions = self._rows_action_set(state, target)
         return next((action for action in actions if action.action_id == state.action_id), None)
 
-    def _current_action(self, action_id: str, ref: TargetRef, *, fresh: bool) -> ActionSpec | None:
-        if fresh:
-            self._target(ref, fresh=True)
-            self._target_actions(ref, fresh=True)
-        return next((item for item in self._target_actions(ref) if item.action_id == action_id), None)
+    def _reviewed_action(self, state: UIState) -> ActionSpec | None:
+        """Keep the original intent through confirmation and persistence choice."""
+        target = self._target(state.target, fresh=True) if state.target else None
+        if not target or target.availability != Availability.AVAILABLE or target.revision != state.pending_revision:
+            return None
+        if state.page == Page.OPEN_WARNING and target.state.get("security") != "open":
+            return None
+        return next((action for action in self._actions[target.ref]
+                     if action.enabled and action.action_id == state.pending_action
+                     and action.parameters == state.pending_parameters), None)
 
-    def _requires_persistence_choice(self, ref: TargetRef) -> bool:
+    def _requires_persistence_choice(self, ref: TargetRef | None) -> bool:
+        if ref is None:
+            return False
         target = self._target(ref)
         return bool(target and (target.state.get("saved") is False or target.state.get("new_wifi") is True))
 
-    def _load_details(self, ref: TargetRef) -> None:
-        details = self.backend.details(ref)
-        if details:
-            self._details[ref] = details.facts
-        else:
-            self._details[ref] = ()
-
     def _return_to_parent(self, state: UIState) -> str:
+        state = replace(state, pending=None, pending_parameters={}, pending_revision="", confirmation="", pending_polls=0)
         if state.page == Page.TARGET:
             parent = state.parent_page or Page.LIST
         else:
             parent = state.return_page or state.parent_page or Page.LIST
         if parent in {Page.TARGET, Page.ADJUST} and state.target is not None:
             self._target(state.target, fresh=True)
-            self._target_actions(state.target, fresh=True)
             if state.page in {Page.CONFIRM, Page.OPEN_WARNING, Page.AUTH_CONFIRM, Page.CONNECT_CHOICE, Page.PENDING}:
                 action_id = state.pending_action or state.action_id
             elif state.page == Page.DETAILS:
@@ -948,9 +885,7 @@ class ControlsApp:
                     parent_page=state.parent_page,
                     return_page=None if parent == Page.TARGET else state.return_page,
                     action_id=action_id,
-                    pending=None,
                     pending_action="",
-                    pending_parameters={},
                     notice=state.notice,
                 )
             ).render()
@@ -964,20 +899,18 @@ class ControlsApp:
             notice = state.notice
         if return_ref is None and targets:
             return_ref = targets[0].ref
-        index = self._find_index(targets, return_ref)
         state = replace(
             state,
             page=Page.LIST,
+            return_target=return_ref,
             action_id="open",
             target=None,
             parent_page=None,
             return_page=None,
-            pending=None,
             pending_action="",
-            pending_parameters={},
             notice=notice,
         )
-        return self._render(state, selected=("target", {"schema_version": 1, "row": "target", "ref": return_ref.to_json()}) if return_ref else None).render()
+        return self._render(state).render()
 
     def _return_from_adjust(self, state: UIState) -> str:
         if state.target is None:
@@ -985,11 +918,7 @@ class ControlsApp:
         target = self._target(state.target, fresh=True)
         if target is None:
             return self._render(replace(state, notice="Pinned audio target is unavailable; no change was made." )).render()
-        self._target_actions(target.ref, fresh=True)
         return self._render(replace(state, page=Page.TARGET, return_page=None, action_id="adjust", notice="")).render()
-
-    def _return_target_index(self, state: UIState) -> int | None:
-        return self._find_index(self._list_targets(), state.return_target)
 
     def _selected_target(self, selected: tuple[str, Mapping[str, object]] | None) -> TargetRef | None:
         if selected is None or selected[0] != "target":
@@ -1012,7 +941,6 @@ class ControlsApp:
             display=f"<b>{_escape(fact.label, limit=256)}</b>\n<span size=\"smaller\">{_escape(fact.value)}</span>",
             info={"schema_version": 1, "row": "fact", "target": ref.to_json(), "fact": fact.label},
             meta=_clean(fact.label + " " + fact.value),
-            selectable=False,
         )
 
     def _back_row(self, ref: TargetRef | None, detail: str) -> RofiRow:
@@ -1021,7 +949,6 @@ class ControlsApp:
             display=f"<b>Back</b>\n<span size=\"smaller\">{_escape(detail)}</span>",
             info={"schema_version": 1, "row": "back", "target": ref.to_json() if ref else None},
             meta=_clean(f"Back {detail}"),
-            permanent=True,
         )
 
     @staticmethod
@@ -1059,9 +986,12 @@ class ControlsApp:
 
     def _confirmation_label(self, state: UIState, target: TargetSnapshot | None) -> str:
         action = state.pending_action
-        if action == "disconnect" and target:
+        if action == "connect" and target:
+            return f"Switch to {target.title}"
+        if action in {"disconnect", "set-device-connection"} and target:
             adapter = target.state.get("adapter", target.state.get("interface", "adapter unknown"))
-            return f"Disconnect {target.title} on {adapter}"
+            name = target.title.removesuffix(f" · {adapter}")
+            return f"Disconnect {name} on {adapter}"
         if action == "pair-device" and target:
             return f"Pair {target.title} on {target.state.get('adapter', 'the selected adapter')}"
         if action == "set-device-trust" and target:
@@ -1071,9 +1001,3 @@ class ControlsApp:
         if action == "set-adapter-power":
             return "Turn off Bluetooth adapter" if dict(state.pending_parameters).get("desired_on") is False else "Turn on Bluetooth adapter"
         return "Confirm operation"
-
-
-def _find_index(targets: Sequence[TargetSnapshot], ref: TargetRef | None) -> int | None:
-    if ref is None:
-        return None
-    return next((index for index, target in enumerate(targets) if target.ref == ref), None)

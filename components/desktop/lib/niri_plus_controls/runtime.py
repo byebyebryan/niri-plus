@@ -415,6 +415,25 @@ def _dispatcher_path() -> Path:
     return Path(__file__).resolve().parents[2] / "bin" / "desktop-controls"
 
 
+def _output_rows(env: Mapping[str, str]) -> int:
+    """Size once per invocation. Rofi can evaluate Wayland media queries at height zero."""
+    fallback = 5
+    if not env.get("NIRI_SOCKET"):
+        return fallback
+    try:
+        reply = subprocess.run(
+            ["niri", "msg", "--json", "focused-output"], env=env, check=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=0.3,
+        )
+        height = json.loads(reply.stdout)["logical"]["height"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return fallback
+    if type(height) is not int or height <= 0:
+        return fallback
+    # Budget logical pixels for search, actions, wrapped notices and margins.
+    return max(1, min(9, (height - 240) // 68))
+
+
 def _run_controller(
     utility: Utility,
     *,
@@ -471,7 +490,13 @@ def _run_controller(
         "-kb-move-char-forward", "Control+f",
         "-kb-move-char-back", "Control+b",
         "-theme", str(theme),
+        "-theme-str", f"listview {{ lines: {_output_rows(base_env)}; scrollbar: true; }} "
+                      "scrollbar { handle-width: 4px; handle-color: @dms-outline; }",
     ]
+    if utility in {Utility.NETWORK, Utility.BLUETOOTH}:
+        # Fixed inventory order plus fuzzy metadata can put unrelated devices
+        # ahead of an exact name. Leave Apps and the other pickers alone.
+        command.extend(("-matching", "normal"))
     if no_config:
         command.insert(1, "-no-config")
 

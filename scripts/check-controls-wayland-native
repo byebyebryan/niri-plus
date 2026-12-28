@@ -482,14 +482,20 @@ def screenshot_dimensions(path: Path) -> tuple[int, int]:
 
 
 def screenshot_ocr(path: Path) -> str:
+    # Tesseract's automatic threshold can discard a selected blue row on
+    # this dark background. Normalize the OCR input only, keeping the PNG.
+    contrast = subprocess.run(
+        [need("magick"), str(path), "-colorspace", "Gray", "-resize", "200%", "-threshold", "50%", "-negate", "png:-"],
+        capture_output=True, timeout=10, check=True,
+    )
     result = subprocess.run(
-        [need("tesseract"), str(path), "stdout", "--psm", "6", "-l", "afr"],
+        [need("tesseract"), "stdin", "stdout", "--psm", "6", "-l", "afr"],
+        input=contrast.stdout,
         capture_output=True,
-        text=True,
         timeout=15,
         check=True,
     )
-    return " ".join(result.stdout.casefold().split())
+    return " ".join(result.stdout.decode().casefold().split())
 
 
 def finish_menu(proc: subprocess.Popen, trace: Path, stderr, env: dict[str, str], *, escaped=True) -> None:
@@ -613,6 +619,14 @@ def filter_and_long_label_flow(desktop: Path, temp: Path, output_dir: Path, base
         initial = latest_callback(trace, predicate=lambda item: item.get("state", {}).get("page") == "list")
         if initial is None or "路由器" not in initial.get("frame", "") or "Example Long Adapter Label" not in initial.get("frame", ""):
             raise RuntimeError("native CJK/long-label row disappeared from the consumer frame")
+        # At 640 logical pixels high the sixth fixture row requires scrolling.
+        # Verify the actual selection before checking both rendered lines.
+        for _ in range(5):
+            wtype(env, "-k", "Down")
+        wtype(env, "-k", "Tab")
+        selected = wait_callback(trace, predicate=lambda item: item.get("state", {}).get("action_id") == "details", proc=proc)
+        if selected.get("selected", {}).get("ref", {}).get("stable_id") != "fixture:network:cjk-01":
+            raise RuntimeError("scrolling did not reach the long-label row")
         screenshot = capture(env, output_dir, "network-cjk-long-label")
         recognized = screenshot_ocr(screenshot)
         if not all(token in recognized for token in ("example", "long adapter label", "available", "additional state details")):
@@ -727,7 +741,12 @@ def main() -> int:
         capture(client_env, output_dir, "nested-niri-empty")
         dimensions = screenshot_dimensions(output_dir / "nested-niri-empty.png")
         audio = audio_flow(desktop, temp_path, output_dir, client_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
-        long_label = filter_and_long_label_flow(desktop, temp_path, output_dir, client_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
+        # Exercise focused-output sizing with only the owned Niri IPC socket.
+        # The other flows continue to exercise the no-socket theme fallback.
+        if ipc_socket.parent != Path(base_env["XDG_RUNTIME_DIR"]) or not ipc_socket.is_socket():
+            raise RuntimeError("expected the owned Niri socket in the private runtime directory")
+        network_env = dict(client_env, NIRI_SOCKET=str(ipc_socket))
+        long_label = filter_and_long_label_flow(desktop, temp_path, output_dir, network_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
         password = password_escape_flow(desktop, temp_path, output_dir, client_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
         summary = {
             "status": "passed",

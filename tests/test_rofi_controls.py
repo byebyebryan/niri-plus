@@ -18,7 +18,7 @@ SPEC.loader.exec_module(appearance_renderer)
 from niri_plus_controls.app import ControlsApp, Page
 from niri_plus_controls.appearance import load_appearance
 from niri_plus_controls.fixture import FixtureBackend
-from niri_plus_controls.model import TargetRef, Utility
+from niri_plus_controls.model import ActionKind, ActionSpec, OperationResult, PendingRef, ResultKind, TargetRef, Utility
 from niri_plus_controls.rofi import RECORD_SEPARATOR, ScriptRequest
 
 
@@ -79,9 +79,111 @@ def row_info(frame):
 
 
 class ControlsFrontend(unittest.TestCase):
+    def test_only_the_inventory_can_be_filtered(self):
+        app, backend = self.make(Utility.NETWORK)
+        selected = selected_target(TargetRef("access-point", "nm:ap:studio:wlan1:02"))
+        permanent = "\x1fpermanent\x1ftrue"
+
+        def assert_visible(frame):
+            rows = parse_records(frame)
+            self.assertTrue(rows)
+            self.assertTrue(all(permanent in row for row in rows))
+            self.assertIn("\x00keep-filter\x1ftrue", frame)
+
+        self.assertNotIn(permanent, callback(app, 0))
+        assert_visible(callback(app, 1, selected))
+        details = callback(app, 1, selected)
+        assert_visible(details)
+        callback(app, 1, next(row for row in row_info(details) if row["row"] == "back"))
+        callback(app, 16, selected)
+        callback(app, 16, selected)
+        choices = callback(app, 1, selected)
+        self.assertEqual([i["persistence"] for i in row_info(choices)], ["cancel", "remember", "once"])
+        assert_visible(choices)
+        callback(app, 1, row_info(choices)[0])
+        callback(app, 16, selected)
+        callback(app, 16, selected)
+        self.assertNotIn(permanent, callback(app, 1, selected))
+        home = selected_target(TargetRef("connection", "nm:uuid:home-001"))
+        callback(app, 1, home)
+        callback(app, 16, home)
+        callback(app, 16, home)
+        confirmation = callback(app, 1, home)
+        assert_visible(confirmation)
+        self.assertEqual([i["decision"] for i in row_info(confirmation)], ["cancel", "confirm"])
+        self.assertFalse(backend.events)
+
+    def test_details_refresh_replaces_the_entire_observation(self):
+        app, backend = self.make(Utility.NETWORK)
+        ref = TargetRef("access-point", "nm:ap:studio:wlan1:02")
+        selected = selected_target(ref)
+        callback(app, 1, selected)
+        self.assertIn("42%", callback(app, 1, selected))
+        record = backend._records[ref]
+        record.details["Signal"] = "81%"
+        record.state["signal"] = 81
+        record.filter_terms = ("wlan1", "wpa3", "81%")
+        record.revision += 1
+        refreshed = callback(app, 10, selected)
+        self.assertIn("81%", refreshed)
+        self.assertNotIn("42%", refreshed)
+        self.assertEqual(app._resume_state.page, Page.DETAILS)
+        del backend._records[ref]
+        gone = callback(app, 10, selected)
+        self.assertNotIn("81%", gone)
+        self.assertIn("unavailable", gone)
+        self.assertEqual([i["row"] for i in row_info(gone)], ["back"])
+
+    def test_status_and_actions_use_one_native_observation_per_frame(self):
+        from niri_plus_controls.bluetooth import ADAPTER, BluetoothBackend
+
+        class ChangingPeer:
+            reads = 0
+
+            def objects(self):
+                self.reads += 1
+                return ":fixture.1", {"/org/bluez/hci0": {
+                    ADAPTER: {"Alias": "Laptop", "Address": "00:11:22:33:44:55", "Powered": self.reads % 2 == 0},
+                }}
+
+            def close(self):
+                pass
+
+        peer = ChangingPeer()
+        app, _ = self.make(Utility.BLUETOOTH, BluetoothBackend(peer=peer))
+        selected = selected_target(app._inventory.targets[0].ref)
+        opened = callback(app, 1, selected)
+        self.assertIn("Powered on", opened)
+        self.assertIn("Turn Bluetooth off", opened)
+        self.assertEqual(peer.reads, 2)
+        refreshed = callback(app, 10, selected)
+        self.assertIn("Powered off", refreshed)
+        self.assertIn("Turn Bluetooth on", refreshed)
+        self.assertNotIn("Find devices", refreshed)
+        self.assertEqual(peer.reads, 3)
+        callback(app, 16, selected)
+        self.assertEqual(peer.reads, 3, "cycling actions must use the frame already on screen")
+
+    def test_missing_pinned_device_retires_actions_but_back_remains_usable(self):
+        app, backend = self.make(Utility.NETWORK)
+        ref = TargetRef("connection", "nm:uuid:home-001")
+        selected = selected_target(ref)
+        callback(app, 1, selected)
+        callback(app, 16, selected)
+        callback(app, 16, selected)
+        self.assertEqual(app._resume_state.action_id, "disconnect")
+        del backend._records[ref]
+        gone = callback(app, 10, selected)
+        self.assertNotIn("Disconnect", gone)
+        self.assertNotIn(ref, app._targets)
+        self.assertNotIn(ref, app._actions)
+        self.assertEqual([i["row"] for i in row_info(gone)], ["back"])
+        callback(app, 1, row_info(gone)[0])
+        self.assertEqual(app._resume_state.page, Page.LIST)
+        self.assertFalse(backend.events)
+
     def test_alt_r_scans_only_the_selected_wifi_adapter_without_leaving_editable_list(self):
         from dataclasses import replace
-        from niri_plus_controls.model import ActionKind, ActionSpec, OperationResult, PendingRef, ResultKind
 
         backend = FixtureBackend(Utility.NETWORK)
         selected = TargetRef("access-point", "nm:ap:studio:wlan1:02")
@@ -94,14 +196,83 @@ class ControlsFrontend(unittest.TestCase):
         backend.target = lambda ref: device if ref == device.ref else original_target(ref)
         backend.actions = lambda ref: (ActionSpec("rescan", "Rescan", ActionKind.OPERATION),) if ref == device.ref else original_actions(ref)
         requests = []
-        backend.execute = lambda request: requests.append(request) or OperationResult(ResultKind.PENDING, "Scan accepted", device,
-            PendingRef("scan", device.ref, 1))
+        pending = PendingRef("scan", device.ref, 1)
+        backend.execute = lambda request: requests.append(request) or OperationResult(ResultKind.PENDING, "Scan accepted", device, pending)
+        polls = []
+        backend.refresh = lambda handle: polls.append(handle) or OperationResult(ResultKind.COMPLETE, "Scan complete", device)
         app, _ = self.make(Utility.NETWORK, backend=backend)
         frame = callback(app, 10, selected_target(selected))
         self.assertEqual([(request.target, request.action_id) for request in requests], [(device.ref, "rescan")])
         self.assertEqual(app._resume_state.page, Page.LIST)
         self.assertIsNone(app._resume_state.pending)
         self.assertIn("Scan accepted", frame)
+        self.assertIn("Alt+R to check", frame)
+        self.assertIn("Scan complete", callback(app, 10, selected_target(selected)))
+        self.assertEqual(polls, [pending])
+        self.assertEqual(len(requests), 1)
+
+    def test_discovery_can_finish_early_or_on_its_own_and_returns_to_results(self):
+        for early in (True, False):
+            with self.subTest(early=early):
+                app, backend = self.make(Utility.BLUETOOTH)
+                adapter = TargetRef("bluetooth-adapter", "bluez:/org/bluez/hci0")
+                found = backend.snapshot(Utility.BLUETOOTH).targets[0]
+                pending = PendingRef("discovery", adapter, 1)
+                backend.actions = lambda ref: (ActionSpec("start-discovery", "Find devices", ActionKind.OPERATION),)
+                backend.execute = lambda request: OperationResult(ResultKind.PENDING, "Searching", backend.target(adapter), pending)
+                calls = []
+                complete = OperationResult(ResultKind.COMPLETE, "1 found", found)
+                backend.refresh = lambda handle: calls.append(("poll", handle)) or complete
+                backend.cancel = lambda handle: calls.append(("finish", handle)) or complete
+                selected = selected_target(adapter)
+                for key in (1, 16, 16, 1):
+                    frame = callback(app, key, selected)
+                self.assertEqual(app._resume_state.page, Page.PENDING)
+                self.assertIn("Show results now", frame)
+                self.assertNotIn("Cancel connection", frame)
+                frame = callback(app, 1, selected) if early else callback(app, 28)
+                self.assertEqual(calls, [("finish" if early else "poll", pending)])
+                self.assertEqual(app._resume_state.page, Page.LIST)
+                self.assertIsNone(app._resume_state.pending)
+                self.assertEqual(app._resume_state.return_target, found.ref)
+                self.assertIn("1 found", frame)
+
+    def test_switch_approval_survives_only_an_unchanged_connection_and_choice(self):
+        for security in ("open", "wpa-psk"):
+            with self.subTest(security=security):
+                app, backend = self.make(Utility.NETWORK)
+                target = TargetRef("access-point", "nm:ap:studio:wlan1:02")
+                backend._records[target].state["security"] = security
+                selected = selected_target(target)
+                for key in (1, 16, 16):
+                    callback(app, key, selected)
+                link = "original"
+                backend.actions = lambda ref: (ActionSpec("connect", "Switch network", ActionKind.CONFIRM,
+                    {"replace_fingerprint": link, "persistence_choice_required": True},
+                    "Switch from Juniper to Studio on wlan1?"),)
+                requests = []
+                backend.execute = lambda request: requests.append(request) or OperationResult(ResultKind.COMPLETE, "Connected")
+                frame = callback(app, 1, selected)
+                self.assertEqual(app._resume_state.page, Page.TARGET, "an unexpected switch needs a fresh review")
+                self.assertIn("Observed state changed", frame)
+                frame = callback(app, 1, selected)
+                self.assertIn("Switch from Juniper", frame)
+                self.assertEqual(app._resume_state.page, Page.OPEN_WARNING if security == "open" else Page.CONFIRM)
+                if security == "open":
+                    self.assertIn("does not encrypt", frame)
+                choices = row_info(frame)
+                self.assertEqual([item["decision"] for item in choices], ["cancel", "confirm"])
+                frame = callback(app, 1, choices[1])
+                self.assertEqual(app._resume_state.page, Page.CONNECT_CHOICE)
+                link = "reconnected"
+                callback(app, 1, row_info(frame)[2])
+                self.assertEqual(app._resume_state.page, Page.TARGET)
+                self.assertFalse(requests)
+                frame = callback(app, 1, selected)
+                frame = callback(app, 1, row_info(frame)[1])
+                callback(app, 1, row_info(frame)[2])
+                self.assertEqual([request.parameters for request in requests],
+                                 [{"replace_fingerprint": "reconnected", "persistence": "once"}])
 
     def test_open_wifi_warning_precedes_persistence_and_rechecks_security(self):
         app, backend = self.make(Utility.NETWORK)
@@ -127,9 +298,21 @@ class ControlsFrontend(unittest.TestCase):
         self.assertEqual(app._resume_state.page, Page.TARGET)
         self.assertFalse(backend.events, "Changed open-network approval cannot submit a connection")
 
-    def test_pairing_confirmation_is_cancel_first_and_authentication_stays_out_of_metadata(self):
-        from niri_plus_controls.model import OperationResult, PendingRef, ResultKind
+    def test_refresh_retires_a_changed_confirmation(self):
+        app, backend = self.make(Utility.NETWORK)
+        radio = TargetRef("radio", "nm:radio:wifi")
+        selected = selected_target(radio)
+        for key in (1, 16, 16, 1):
+            callback(app, key, selected)
+        self.assertEqual(app._resume_state.page, Page.CONFIRM)
+        backend._records[radio].state["powered"] = False
+        frame = callback(app, 10)
+        self.assertEqual(app._resume_state.page, Page.TARGET)
+        self.assertIn("Turn Wi-Fi on", frame)
+        self.assertNotIn("Turn off the global", frame)
+        self.assertFalse(backend.events)
 
+    def test_pairing_confirmation_is_cancel_first_and_authentication_stays_out_of_metadata(self):
         app, backend = self.make(Utility.BLUETOOTH)
         target = backend.snapshot(Utility.BLUETOOTH).targets[0]
         callback(app, 1, selected_target(target.ref))
@@ -151,9 +334,21 @@ class ControlsFrontend(unittest.TestCase):
         self.assertEqual(app._resume_state.page, Page.TARGET)
         self.assertEqual(app._authentication_prompt, "")
 
-    def test_pending_failure_returns_to_pinned_target_without_polling_a_dead_handle(self):
-        from niri_plus_controls.model import OperationResult, PendingRef, ResultKind
+    def test_only_a_cancellable_activation_offers_cancel_connection(self):
+        app, backend = self.make(Utility.NETWORK)
+        target = backend.snapshot(Utility.NETWORK).targets[0]
+        callback(app, 1, selected_target(target.ref))
+        pending = PendingRef("attempt", target.ref, 1)
+        waiting = OperationResult(ResultKind.PENDING, "Requesting", target, pending)
+        for action in ("disconnect", "rescan", "set-wifi-radio", "connect"):
+            frame = app._handle_operation_result(app._resume_state, waiting, action)
+            self.assertIn("Close menu", frame)
+            self.assertNotIn("Cancel connection", frame)
+        backend.refresh = lambda handle: OperationResult(ResultKind.PENDING, "Connecting", target, handle,
+                                                         can_cancel_connection=True)
+        self.assertIn("Cancel connection", callback(app, 28))
 
+    def test_pending_failure_returns_to_pinned_target_without_polling_a_dead_handle(self):
         app, backend = self.make(Utility.BLUETOOTH)
         target = backend.snapshot(Utility.BLUETOOTH).targets[0]
         callback(app, 1, selected_target(target.ref))
@@ -175,17 +370,11 @@ class ControlsFrontend(unittest.TestCase):
             headers = output.split("\x00delim\x1f\\x1e\n", 1)[0]
             self.assertNotIn(RECORD_SEPARATOR, headers, page)
 
-    def tearDown(self):
-        for name in ("app", "backend", "appearance_dir"):
-            value = getattr(self, name, None)
-            if name == "backend" and value:
-                value.close()
-            elif name == "appearance_dir" and value:
-                value.cleanup()
-
     def make(self, utility, backend=None, prompt_secret=None):
-        self.appearance_dir, self.app, self.backend = initial_app(utility, backend, prompt_secret)
-        return self.app, self.backend
+        directory, app, backend = initial_app(utility, backend, prompt_secret)
+        self.addCleanup(directory.cleanup)
+        self.addCleanup(backend.close)
+        return app, backend
 
     def test_inventory_rows_keep_duplicate_native_ids_and_fixed_action_pair(self):
         app, backend = self.make(Utility.NETWORK)
@@ -267,6 +456,10 @@ class ControlsFrontend(unittest.TestCase):
         choices = row_info(frame)
         self.assertEqual(choices[0]["decision"], "cancel")
         self.assertEqual(app._render_confirmation(app._resume_state, backend.target(target)).selected_index, 0)
+        for invalid in ({"target": None}, {"target": {}}, {"row": "target"}):
+            callback(app, 1, {**choices[1], **invalid})
+            self.assertEqual(app._resume_state.page, Page.CONFIRM)
+            self.assertFalse(backend.events)
         callback(app, 1, choices[0])
         self.assertEqual(app._resume_state.page, Page.TARGET)
         self.assertFalse(backend.events)

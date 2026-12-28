@@ -8,6 +8,7 @@ import hashlib
 import json
 import threading
 import time
+from typing import Callable
 
 from .model import (
     ActionKind, ActionSpec, Availability, DetailFact, DetailsSnapshot,
@@ -19,6 +20,8 @@ from .model import (
 ADAPTER = "org.bluez.Adapter1"
 DEVICE = "org.bluez.Device1"
 BATTERY = "org.bluez.Battery1"
+PAIR_SECONDS = 120
+CONNECTION_SECONDS = 25
 
 
 class BluetoothError(RuntimeError):
@@ -93,6 +96,26 @@ class BluezBus:
         agent.register()
         return agent
 
+    def watch_advertisements(self, owner, paths):
+        """Observe new advertising data for devices already cached by BlueZ."""
+        def changed(_connection, sender, path, _interface, _signal, parameters):
+            if sender != owner:
+                return
+            _device, changes, _invalidated = parameters.unpack()
+            if changes.keys() & {"RSSI", "TxPower", "ManufacturerData", "ServiceData", "AdvertisingData"}:
+                paths.add(path)
+
+        connection = self._connection()
+        self.context.push_thread_default()
+        try:
+            subscription = connection.signal_subscribe(
+                owner, "org.freedesktop.DBus.Properties", "PropertiesChanged", None, DEVICE,
+                self.Gio.DBusSignalFlags.NONE, changed,
+            )
+        finally:
+            self.context.pop_thread_default()
+        return lambda: connection.signal_unsubscribe(subscription)
+
     def start(self, owner, path, interface, method):
         pending = {"done": False, "error": None, "cancellable": self.Gio.Cancellable()}
         self._calls[id(pending)] = pending
@@ -108,7 +131,8 @@ class BluezBus:
         self.context.push_thread_default()
         try:
             self._connection().call(owner, path, interface, method, None, None,
-                                    self.Gio.DBusCallFlags.NO_AUTO_START, 25000,
+                                    self.Gio.DBusCallFlags.NO_AUTO_START,
+                                    1000 * (PAIR_SECONDS if method == "Pair" else CONNECTION_SECONDS),
                                     pending["cancellable"], finished, None)
         finally:
             self.context.pop_thread_default()
@@ -154,6 +178,24 @@ class _Pending:
     presented_challenge: object = None
 
 
+@dataclass
+class _Discovery:
+    pending: PendingRef
+    adapter: _Record
+    deadline: float
+    baseline: set[TargetRef]
+    advertised: set[str]
+    stop_watching: Callable[[], None]
+    timer: threading.Timer
+
+
+@dataclass
+class _Sighting:
+    adapter: TargetRef
+    path: str
+    target: TargetSnapshot
+
+
 class BluetoothBackend:
     def __init__(self, *, peer=None, clock=time.monotonic, scan_seconds=20):
         self.peer = peer or BluezBus()
@@ -163,8 +205,10 @@ class BluetoothBackend:
         self._pending = {}
         self._results = {}
         self._generation = 0
-        self._discoveries = {}
-        self._seen = set()
+        self._discoveries: dict[TargetRef, _Discovery] = {}
+        self._finished_scans: dict[TargetRef, tuple[PendingRef, OperationResult]] = {}
+        self._known_devices: set[TargetRef] = set()
+        self._seen: dict[TargetRef, _Sighting] = {}
         self._lock = threading.RLock()
         self._closed = False
 
@@ -175,9 +219,12 @@ class BluetoothBackend:
                 raise BluetoothError("Bluetooth inventory is invalid")
             adapters = {path: interfaces[ADAPTER] for path, interfaces in objects.items() if ADAPTER in interfaces}
             records = {}
+            adapter_refs = {}
+            devices = set()
             for path, properties in adapters.items():
                 identity = [owner, path, properties.get("Address")]
                 ref = TargetRef("bluetooth-adapter", _digest(identity))
+                adapter_refs[path] = ref
                 connected = sorted(
                     str(interfaces[DEVICE].get("Alias") or interfaces[DEVICE].get("Address") or "Device")
                     for interfaces in objects.values() if DEVICE in interfaces
@@ -210,12 +257,15 @@ class BluetoothBackend:
                     continue
                 identity = [owner, path, adapter_path, properties.get("Address"), properties.get("AddressType")]
                 ref = TargetRef("bluetooth-device", _digest(identity))
+                devices.add(ref)
                 paired, connected, trusted = (properties.get(key) if type(properties.get(key)) is bool else None for key in ("Paired", "Connected", "Trusted"))
-                own_scan = any(record.owner == owner and record.path == adapter_path for record, _ in self._discoveries.values())
-                if own_scan:
-                    self._seen.add(ref)
-                if paired is False and connected is False and ref not in self._seen:
-                    continue
+                adapter_ref = adapter_refs[adapter_path]
+                if paired is False and connected is False:
+                    scan = self._discoveries.get(adapter_ref)
+                    sighting = self._seen.get(ref)
+                    fresh = scan and (ref not in scan.baseline or path in scan.advertised)
+                    if not fresh and (not sighting or sighting.adapter != adapter_ref):
+                        continue
                 powered = adapters[adapter_path].get("Powered")
                 raw_battery = interfaces.get(BATTERY, {}).get("Percentage")
                 battery = int(raw_battery) if connected and type(raw_battery) is int and 0 <= raw_battery <= 100 else None
@@ -240,8 +290,34 @@ class BluetoothBackend:
                                         filter_terms=(state["adapter"], "paired" if paired else "unpaired", "connected" if connected else "disconnected"),
                                         state=state, facts=facts)
                 records[ref] = _Record(target, owner, path, adapter_path, properties)
+                if paired is False and connected is False:
+                    self._seen[ref] = _Sighting(adapter_ref, path, target)
+                else:
+                    self._seen.pop(ref, None)
+            self._known_devices = devices
             self._records = records
-            targets = tuple(r.target for r in sorted(records.values(), key=lambda r: (r.target.ref.kind == "bluetooth-adapter", not r.target.active, r.target.title.casefold())))
+            visible = [record.target for record in records.values()]
+            for ref, sighting in tuple(self._seen.items()):
+                adapter = records.get(sighting.adapter)
+                # Pairing can resolve an LE address on the same BlueZ path.
+                if not adapter or not adapter.target.state["powered"] or (ref not in records and sighting.path in objects):
+                    self._seen.pop(ref)
+                elif ref not in records:
+                    # Retain the observation for the user, never as a live
+                    # BlueZ record that could authorize pairing or trust.
+                    last = sighting.target
+                    name = str(last.state["adapter"])
+                    visible.append(TargetSnapshot(
+                        ref, last.title, f"Last seen on {name} · Use Find devices to search again",
+                        Availability.UNAVAILABLE, _digest([last.revision, "absent"]), status="Unavailable",
+                        filter_terms=(name, "last seen"), state={"adapter": name},
+                        facts=tuple(f for f in last.facts if f.label in {"Address", "Adapter"}),
+                    ))
+            # A fresh Rofi process starts on row zero. Keep discoveries at the
+            # top until the next search or pairing, even with many saved devices.
+            targets = tuple(sorted(visible, key=lambda t: (
+                t.ref not in self._seen, t.ref not in records, t.ref.kind == "bluetooth-adapter",
+                not t.active, t.title.casefold(), t.ref.stable_id)))
             return InventorySnapshot(Utility.BLUETOOTH, _digest([t.revision for t in targets]), datetime.now(timezone.utc).isoformat(), targets,
                                      "No Bluetooth adapter" if not adapters else "Pairing, connection and trust are independent. Refresh reads current devices.")
 
@@ -262,7 +338,7 @@ class BluetoothBackend:
 
     def target(self, ref):
         try:
-            return self._record(ref).target
+            return self._observe().find(ref)
         except Exception:
             return None
 
@@ -271,14 +347,14 @@ class BluetoothBackend:
         return DetailsSnapshot(ref, target.title, target.facts, target.revision) if target else None
 
     def actions(self, ref):
-        try:
-            record = self._record(ref)
-        except Exception:
-            return ()
-        state = record.target.state
+        return self.inspect_target(ref)[1]
+
+    def inspect_target(self, ref):
+        target = self.target(ref)
+        if not target or target.availability != Availability.AVAILABLE:
+            return target, ()
+        state = target.state
         if ref.kind == "bluetooth-adapter":
-            if type(state["powered"]) is not bool:
-                return ()
             desired = not bool(state["powered"])
             actions = [ActionSpec("set-adapter-power", "Turn Bluetooth on" if desired else "Turn Bluetooth off",
                                   ActionKind.OPERATION if desired else ActionKind.CONFIRM,
@@ -286,38 +362,107 @@ class BluetoothBackend:
                                   confirmation="" if desired else f"Turn off {state['adapter']}? Connected devices: {state['connected_devices']}. Pairings stay.")]
             if state["powered"]:
                 actions.append(ActionSpec("start-discovery", "Find devices", ActionKind.OPERATION))
-            return tuple(actions)
-        if record.target.availability != Availability.AVAILABLE:
-            return ()
+            return target, tuple(actions)
         actions = []
         if state["connected"] or state["paired"]:
             desired = not state["connected"]
             actions.append(ActionSpec("set-device-connection", "Connect" if desired else "Disconnect",
                                ActionKind.OPERATION if desired else ActionKind.CONFIRM,
                                {"desired_connected": desired},
-                               confirmation="" if desired else f"Disconnect {record.target.title} on {state['adapter']}? Pairing and trust stay."))
+                               confirmation="" if desired else f"Disconnect {target.title} on {state['adapter']}? Pairing and trust stay."))
         if state["paired"] is False:
             actions.append(ActionSpec("pair-device", "Pair", ActionKind.CONFIRM,
-                                      confirmation=f"Pair {record.target.title} on {state['adapter']}? Check its address in Details. Pairing may connect it; trust stays unchanged."))
+                                      confirmation=f"Pair {target.title} on {state['adapter']}? Check its address in Details. Pairing may connect it; trust stays unchanged."))
         elif state["paired"] is True:
             desired = not state["trusted"]
             actions.append(ActionSpec("set-device-trust", "Trust device" if desired else "Stop trusting device", ActionKind.CONFIRM,
                                       {"desired_trusted": desired},
-                                      confirmation=f"{'Trust' if desired else 'Stop trusting'} {record.target.title} on {state['adapter']}? Trust permits future connections without asking; pairing and connection stay unchanged."))
-        return tuple(actions)
+                                      confirmation=f"{'Trust' if desired else 'Stop trusting'} {target.title} on {state['adapter']}? Trust permits future connections without asking; pairing and connection stay unchanged."))
+        return target, tuple(actions)
 
-    def _stop_discovery(self, ref):
+    def _start_discovery(self, record, request):
+        ref = record.target.ref
         with self._lock:
-            entry = self._discoveries.pop(ref, None)
-            if not entry:
+            scan = self._discoveries.get(ref)
+            if scan is None:
+                self._generation += 1
+                pending = PendingRef(request.request_id, ref, self._generation)
+                timer = threading.Timer(self.scan_seconds, self._stop_discovery, args=(ref, pending))
+                timer.daemon = True
+                advertised = set()
+                stop_watching = self.peer.watch_advertisements(record.owner, advertised)
+                try:
+                    self.peer.call(record.owner, record.path, ADAPTER, "StartDiscovery")
+                except Exception:
+                    stop_watching()
+                    raise
+                self._seen = {r: sighting for r, sighting in self._seen.items() if sighting.adapter != ref}
+                self._finished_scans.pop(ref, None)
+                scan = _Discovery(pending, record, self.clock() + self.scan_seconds,
+                                  self._known_devices, advertised, stop_watching, timer)
+                self._discoveries[ref] = scan
+                try:
+                    timer.start()
+                except Exception:
+                    self._stop_discovery(ref, pending, collect=False)
+                    raise
+            return self._scan_progress(scan, record.target)
+
+    def _scan_progress(self, scan, adapter):
+        count = sum(item.adapter == adapter.ref for item in self._seen.values())
+        remaining = max(0, round(scan.deadline - self.clock()))
+        return OperationResult(ResultKind.PENDING,
+                               f"Searching on {adapter.state['adapter']} · {count} found · {remaining}s left",
+                               adapter, scan.pending)
+
+    def _stop_discovery(self, ref, pending=None, *, collect=True):
+        """The timer and Show results race. Only the matching scan may release its lease."""
+        with self._lock:
+            scan = self._discoveries.get(ref)
+            if scan is None or (pending is not None and scan.pending != pending):
                 return
-            record, timer = entry
-            timer.cancel()
+            scan.timer.cancel()
             try:
-                if self.peer.owner() == record.owner:
-                    self.peer.call(record.owner, record.path, ADAPTER, "StopDiscovery")
+                if collect:
+                    # One final read while we still own discovery, even if the
+                    # user never interacted with the progress view.
+                    inventory = self._observe()
+                    adapter = inventory.find(ref)
+                    if not adapter or adapter.state.get("powered") is not True:
+                        raise BluetoothError("Bluetooth adapter changed during discovery")
+                    found = [item for item in inventory.targets if item.ref in self._seen and self._seen[item.ref].adapter == ref]
+                    message = (f"Search complete · {len(found)} found on {adapter.state['adapter']}" if found
+                               else "No new devices found. Check pairing mode and try Find devices again.")
+                    result = OperationResult(ResultKind.COMPLETE, message, found[0] if found else adapter)
             except Exception:
-                pass
+                result = OperationResult(ResultKind.ERROR, "Bluetooth discovery could not read the adapter. Refresh to retry.")
+            finally:
+                self._discoveries.pop(ref)
+                try:
+                    scan.stop_watching()
+                except Exception:
+                    result = OperationResult(ResultKind.ERROR, "Could not end Bluetooth observation. Close the menu to release this client.")
+                try:
+                    if self.peer.owner() == scan.adapter.owner:
+                        self.peer.call(scan.adapter.owner, scan.adapter.path, ADAPTER, "StopDiscovery")
+                except Exception:
+                    result = OperationResult(ResultKind.ERROR, "Could not confirm discovery stopped. Close to release this client.")
+            if collect:
+                self._finished_scans[ref] = (scan.pending, result)
+
+    def _refresh_discovery(self, pending, *, finish=False):
+        with self._lock:
+            scan = self._discoveries.get(pending.target)
+            if scan and scan.pending == pending:
+                if not finish and self.clock() < scan.deadline:
+                    target = self.target(pending.target)
+                    if target and target.state.get("powered") is True:
+                        return self._scan_progress(scan, target)
+                self._stop_discovery(pending.target, pending)
+            finished = self._finished_scans.get(pending.target)
+            if finished and finished[0] == pending:
+                return finished[1]
+            return OperationResult(ResultKind.ERROR, "No matching owned Bluetooth discovery")
 
     def execute(self, request: OperationRequest):
         if self._closed:
@@ -341,16 +486,9 @@ class BluetoothBackend:
                     raise BluetoothError("Power state is not yet confirmed; refresh. Hardware blocks remain owned by the system.")
                 result = OperationResult(ResultKind.COMPLETE, observed.summary, observed)
             elif request.action_id == "start-discovery" and request.target.kind == "bluetooth-adapter":
-                if not state["powered"]:
+                if state["powered"] is not True:
                     raise BluetoothError("Turn on the adapter before discovery")
-                with self._lock:
-                    if request.target not in self._discoveries:
-                        self.peer.call(record.owner, record.path, ADAPTER, "StartDiscovery")
-                        timer = threading.Timer(self.scan_seconds, self._stop_discovery, args=(request.target,))
-                        timer.daemon = True
-                        self._discoveries[request.target] = (record, timer)
-                        timer.start()
-                result = OperationResult(ResultKind.COMPLETE, f"Scanning on {state['adapter']} for at most {self.scan_seconds}s. Back/Refresh shows discovered devices.", record.target)
+                result = self._start_discovery(record, request)
             elif request.action_id == "set-device-connection" and request.target.kind == "bluetooth-device":
                 desired = request.parameters.get("desired_connected")
                 if type(desired) is not bool or state["powered"] is not True or type(state["connected"]) is not bool or type(state["paired"]) is not bool:
@@ -363,7 +501,7 @@ class BluetoothBackend:
                     self._generation += 1
                     pending = PendingRef(request.request_id, request.target, self._generation)
                     native = self.peer.start(record.owner, record.path, DEVICE, "Connect" if desired else "Disconnect")
-                    self._pending[pending] = _Pending(pending, record.owner, record.path, native, desired, self.clock() + 25)
+                    self._pending[pending] = _Pending(pending, record.owner, record.path, native, desired, self.clock() + CONNECTION_SECONDS)
                     result = OperationResult(ResultKind.PENDING, "Connecting" if desired else "Disconnecting", record.target, pending)
             elif request.action_id == "pair-device" and request.target.kind == "bluetooth-device":
                 if state["powered"] is not True or state["paired"] is not False:
@@ -379,7 +517,7 @@ class BluetoothBackend:
                 self._generation += 1
                 pending = PendingRef(request.request_id, request.target, self._generation)
                 self._pending[pending] = _Pending(pending, record.owner, record.path, native, True,
-                                                  self.clock() + 120, "pairing", agent)
+                                                  self.clock() + PAIR_SECONDS, "pairing", agent)
                 result = OperationResult(ResultKind.PENDING, "Pairing with the selected device. Trust is unchanged.", record.target, pending)
             elif request.action_id == "set-device-trust" and request.target.kind == "bluetooth-device":
                 desired = request.parameters.get("desired_trusted")
@@ -402,6 +540,8 @@ class BluetoothBackend:
         return result
 
     def refresh(self, pending):
+        if pending.target.kind == "bluetooth-adapter":
+            return self._refresh_discovery(pending)
         entry = self._pending.get(pending)
         if entry is None:
             return OperationResult(ResultKind.ERROR, "No matching owned Bluetooth request")
@@ -422,16 +562,18 @@ class BluetoothBackend:
                 raise BluetoothError("Bluetooth target changed while waiting")
             if entry.agent and entry.agent.error:
                 raise BluetoothError(entry.agent.error)
-            if self.clock() >= entry.deadline:
+            expired = self.clock() >= entry.deadline
+            observed = record.target.state["paired" if entry.kind == "pairing" else "connected"]
+            replied = entry.native.get("done") and not entry.native.get("error")
+            if observed == entry.desired and (replied or expired):
+                self._finish_pending(pending, entry)
+                status = "Paired" if entry.kind == "pairing" else "Connected" if observed else "Disconnected"
+                return OperationResult(ResultKind.COMPLETE, f"{record.target.title[:160]} · {status}", record.target)
+            if entry.native.get("done") and entry.native.get("error"):
+                raise BluetoothError(str(entry.native["error"]))
+            if expired:
                 self._finish_pending(pending, entry, cancel_pairing=True)
                 return OperationResult(ResultKind.ERROR, "Bluetooth status unknown after the bounded wait; refresh", record.target)
-            if entry.native.get("done"):
-                if entry.native.get("error"):
-                    raise BluetoothError(str(entry.native["error"]))
-                observed = record.target.state["paired"] if entry.kind == "pairing" else record.target.state["connected"]
-                if observed == entry.desired:
-                    self._finish_pending(pending, entry)
-                    return OperationResult(ResultKind.COMPLETE, record.target.summary, record.target)
             if entry.agent and entry.agent.challenge:
                 entry.presented_challenge = entry.agent.challenge
                 method, _invocation, prompt = entry.agent.challenge
@@ -458,6 +600,8 @@ class BluetoothBackend:
         self.peer.stop_waiting(entry.native)
 
     def cancel(self, pending):
+        if pending.target.kind == "bluetooth-adapter":
+            return self._refresh_discovery(pending, finish=True)
         entry = self._pending.get(pending)
         if entry is None:
             return OperationResult(ResultKind.ERROR, "No matching owned Bluetooth request")
@@ -509,7 +653,8 @@ class BluetoothBackend:
             return
         self._closed = True
         for ref in list(self._discoveries):
-            self._stop_discovery(ref)
+            self._stop_discovery(ref, collect=False)
+        self._finished_scans.clear()
         for pending, entry in list(self._pending.items()):
             self._finish_pending(pending, entry, cancel_pairing=True)
         self._pending.clear()

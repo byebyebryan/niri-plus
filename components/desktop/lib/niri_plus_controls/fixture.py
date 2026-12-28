@@ -283,6 +283,9 @@ class FixtureBackend(ControlsBackend):
         record = self._records.get(ref)
         return self._snapshot_target(record) if record else None
 
+    def inspect_target(self, ref: TargetRef) -> tuple[TargetSnapshot | None, Sequence[ActionSpec]]:
+        return self.target(ref), self.actions(ref)
+
     def details(self, ref: TargetRef) -> DetailsSnapshot | None:
         self._ensure_open()
         record = self._records.get(ref)
@@ -509,6 +512,7 @@ class FixtureBackend(ControlsBackend):
             "Fixture request accepted; waiting for the next owned refresh",
             target=self._snapshot_target(self._records[pending.target]),
             pending=pending,
+            can_cancel_connection=True,
         )
 
     def refresh(self, pending: PendingRef) -> OperationResult:
@@ -519,7 +523,7 @@ class FixtureBackend(ControlsBackend):
         operation.refresh_count += 1
         self.events.append({"event": "pending-refresh", "request_id": pending.request_id})
         if operation.refresh_count < self.complete_after_refresh:
-            return OperationResult(ResultKind.PENDING, "Still connecting", pending=pending)
+            return OperationResult(ResultKind.PENDING, "Still connecting", pending=pending, can_cancel_connection=True)
         self._pending.pop(pending.request_id, None)
         record = self._records.get(pending.target)
         if record is None:

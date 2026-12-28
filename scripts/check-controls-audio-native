@@ -55,6 +55,16 @@ context.modules = [
  { name = libpipewire-module-link-factory }
  { name = libpipewire-module-access }
 ]
+context.objects = [
+ { factory = adapter args = {
+     factory.name = support.null-audio-sink node.name = "controls_input_a"
+     media.class = "Audio/Source/Virtual" audio.position = "FL,FR" monitor.passthrough = true
+ } }
+ { factory = adapter args = {
+     factory.name = support.null-audio-sink node.name = "controls_input_b"
+     media.class = "Audio/Source/Virtual" audio.position = "FL,FR" monitor.passthrough = true
+ } }
+]
 """)
         pulse_config = root / "pulse.conf"
         pulse_config.write_text("""context.properties = { core.name = controls-private-pulse support.dbus = false }
@@ -107,7 +117,7 @@ context.modules = [
                                      "sink_properties=device.description=Controls_Output_" + suffix.upper())["index"])
             time.sleep(0.2)
             pactl("set-default-sink", "controls_output_a")
-            pactl("set-default-source", "controls_output_a.monitor")
+            pactl("set-default-source", "controls_input_a")
             time.sleep(0.15)
             backend = AudioBackend(runner=lambda command, **kwargs: subprocess.run(command, env=env, **kwargs))
 
@@ -124,9 +134,9 @@ context.modules = [
                 return result
 
             output = find("controls_output_a", "output")
-            mic = find("controls_output_a.monitor", "input")
+            mic = find("controls_input_a", "input")
             assert_check("Virtual output default is observed", output.active)
-            assert_check("Virtual monitor input default is observed: " + str(pactl("info").get("default_source_name")), mic.active)
+            assert_check("Virtual input default is observed: " + str(pactl("info").get("default_source_name")), mic.active)
             pactl("set-sink-volume", "controls_output_a", "32768", "16384")
             for expected in (55, 60, 65):
                 execute(output, "volume-up")
@@ -137,11 +147,11 @@ context.modules = [
             execute(mic, "mute")
             execute(mic, "volume-down")
             assert_check("Input volume does not unmute", backend.target(mic.ref).state["muted"] is True)
-            other_input = find("controls_output_b.monitor", "input")
+            other_input = find("controls_input_b", "input")
             execute(other_input, "set-default")
             assert_check("Changing input default preserves output default", find("controls_output_a", "output").active)
             execute(find("controls_output_b", "output"), "set-default")
-            assert_check("Changing output default preserves input default", find("controls_output_b.monitor", "input").active)
+            assert_check("Changing output default preserves input default", find("controls_input_b", "input").active)
             pactl("set-sink-volume", "controls_output_a", "150%")
             execute(output, "volume-down")
             assert_check("Existing amplified volume steps down gradually", backend.target(output.ref).state["volume_percent"] == 145)

@@ -253,6 +253,8 @@ class OperationResult:
     # Authentication prompts are controller-memory only, never UIState/JSON.
     confirmation_prompt: str = ""
     display_prompt: str = ""
+    # True only after NetworkManager supplies an exact active connection.
+    can_cancel_connection: bool = False
 
     def __post_init__(self) -> None:
         if self.message:
@@ -273,6 +275,8 @@ class OperationResult:
             _bounded_text(self.display_prompt, "authentication display", 1024)
             if self.kind != ResultKind.PENDING:
                 raise ValueError("authentication display requires pending")
+        if self.can_cancel_connection and self.kind != ResultKind.PENDING:
+            raise ValueError("only a pending connection can offer cancellation")
 
 
 class ControlsBackend(Protocol):
@@ -281,6 +285,10 @@ class ControlsBackend(Protocol):
     def snapshot(self, utility: Utility) -> InventorySnapshot: ...
 
     def target(self, ref: TargetRef) -> TargetSnapshot | None: ...
+
+    def inspect_target(self, ref: TargetRef) -> tuple[TargetSnapshot | None, Sequence[ActionSpec]]:
+        """Read a pinned target and its actions from the same observation."""
+        ...
 
     def details(self, ref: TargetRef) -> DetailsSnapshot | None: ...
 

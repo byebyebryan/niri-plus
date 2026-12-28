@@ -25,6 +25,7 @@ except (ImportError, ValueError) as error:
 
 from niri_plus_controls.model import ActionKind, OperationRequest, ResultKind, Utility
 from niri_plus_controls.network import NetworkBackend
+from niri_plus_controls.nm_agent import SecretRequest, WIFI_PSK_KEY, WIFI_SECURITY_SETTING
 from niri_plus_controls.nm_bus import NMUnavailable, load_nm_modules
 
 
@@ -549,6 +550,18 @@ class NetworkBackendContracts(unittest.TestCase):
         finally:
             backend.close()
 
+    def test_inspecting_the_radio_does_not_reread_power_for_the_action(self):
+        client = FakeClient([FakeDevice("/dev/w0", "wlan0")])
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        radio = self.target(backend, kind="wifi-radio")
+        with mock.patch.object(client, "wireless_get_enabled", side_effect=[False, True]) as read:
+            for powered in (False, True):
+                target, actions = backend.inspect_target(radio.ref)
+                self.assertIs(target.state["powered"], powered)
+                self.assertIs(actions[0].parameters["desired_on"], not powered)
+            self.assertEqual(read.call_count, 2)
+
     def test_global_radio_confirmation_names_managed_scope_and_revalidates_it(self):
         ap = FakeAP("/ap/one", b"home", "00:00:00:00:00:31", security="wpa-psk")
         d0 = FakeDevice("/dev/w0", "wlan0", [ap])
@@ -640,6 +653,26 @@ class NetworkBackendContracts(unittest.TestCase):
         finally:
             backend.close()
 
+    def test_waiting_for_activation_is_cancellable_only_after_a_matching_handle(self):
+        profile = make_profile()
+        device = FakeDevice("/dev/w0", "wlan0")
+        client = FakeClient([device], [profile], active_state=1)
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        target = self.target(backend, kind="wifi-profile")
+        action = backend.actions(target.ref)[0]
+        original = client.activate_connection_async
+        with mock.patch.object(client, "activate_connection_async") as delayed:
+            result = backend.execute(self.request(target, "connect", action.parameters))
+        self.assertEqual(result.kind, ResultKind.PENDING)
+        self.assertNotIn("accepted", result.message)
+        self.assertFalse(result.can_cancel_connection)
+        original(*delayed.call_args.args)
+        accepted = backend.refresh(result.pending)
+        self.assertTrue(accepted.can_cancel_connection)
+        client.actives[0].state = 2
+        self.assertEqual(backend.refresh(result.pending).kind, ResultKind.COMPLETE)
+
     def test_explicit_cancel_deactivates_only_the_exact_active_connection(self):
         profile = make_profile("Home", b"home", profile_uuid="profile-home")
         device = FakeDevice("/dev/w0", "wlan0")
@@ -678,6 +711,9 @@ class NetworkBackendContracts(unittest.TestCase):
             self.assertEqual(client.deactivation_calls, [])
             self.assertEqual(client.actives, [replacement])
             self.assertNotEqual(original.get_path(), replacement.get_path())
+            # The old GObject may still report success after leaving the inventory.
+            original.state = 2
+            self.assertEqual(backend.refresh(accepted.pending).kind, ResultKind.ERROR)
         finally:
             backend.close()
 
@@ -875,6 +911,116 @@ class NetworkBackendContracts(unittest.TestCase):
         finally:
             backend.close()
 
+    def test_wifi_switch_is_bound_to_the_exact_link_on_the_chosen_adapter(self):
+        source = make_profile("Juniper", b"Juniper")
+        phone = make_profile("Phone", b"Phone")
+        ap = FakeAP("/ap/phone", b"Phone", "02:00:00:00:00:01", security="wpa-psk")
+        device = FakeDevice("/dev/w0", "wlan0", [ap])
+        other = FakeDevice("/dev/w1", "wlan1")
+        client = FakeClient([device, other], [source, phone], [FakeActive("/active/1", source, other)])
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        target = self.target(backend, kind="wifi-ap")
+        free = backend.actions(target.ref)[0]
+        self.assertEqual(free.kind, ActionKind.OPERATION, "a different adapter is unaffected")
+        client.actives.append(FakeActive("/active/2", source, device))
+        stale = backend.execute(self.request(target, "connect", free.parameters))
+        self.assertEqual(stale.kind, ResultKind.ERROR)
+        switch = backend.actions(target.ref)[0]
+        profile = self.target(backend, kind="wifi-profile", title_contains="Phone · wlan0")
+        for action in (switch, backend.actions(profile.ref)[0]):
+            self.assertEqual(action.kind, ActionKind.CONFIRM)
+            for term in ("Juniper", "Phone", "wlan0"):
+                self.assertIn(term, action.confirmation)
+        client.actives[-1] = FakeActive("/active/3", source, device)
+        self.assertEqual(backend.execute(self.request(target, "connect", switch.parameters)).kind, ResultKind.ERROR)
+        self.assertFalse(client.activation_calls, "same name and UUID do not identify a reconnected link")
+        fresh = backend.actions(target.ref)[0]
+        result = backend.execute(self.request(target, "connect", fresh.parameters))
+        self.assertEqual(result.kind, ResultKind.COMPLETE)
+        self.assertEqual(client.activation_calls, [(phone, device, ap.get_path())])
+        self.assertFalse(client.deactivation_calls, "NetworkManager owns handover")
+
+    def test_new_wifi_rechecks_the_link_after_a_password_prompt(self):
+        source = make_profile("Juniper", b"Juniper")
+        ap = FakeAP("/ap/cedar", b"Cedar", "02:00:00:00:00:02", security="wpa-psk")
+        device = FakeDevice("/dev/w0", "wlan0", [ap])
+        client = FakeClient([device], [source], [FakeActive("/active/1", source, device)])
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        target = self.target(backend, kind="wifi-ap")
+        switch = backend.actions(target.ref)[0]
+        params = dict(switch.parameters)
+        params.pop("persistence_choice_required")
+        params["persistence"] = "once"
+        prompt = backend.execute(self.request(target, "connect", params))
+        self.assertEqual(prompt.kind, ResultKind.NEEDS_SECRET)
+        client.actives[0] = FakeActive("/active/2", source, device)
+        result = backend.provide_secret(prompt.pending, io.BytesIO(b"fixture-passphrase"))
+        self.assertEqual(result.kind, ResultKind.ERROR)
+        self.assertIn("changed", result.message)
+        self.assertFalse(client.add_calls or client.activation_calls or client.deactivation_calls)
+
+    def test_ap_retry_rechecks_storage_before_handing_a_password_to_an_agent(self):
+        for change in ("during-prompt", "during-registration", "profile-replaced", "daemon-restarted"):
+            with self.subTest(change=change):
+                profile = make_profile("Phone", b"Phone", flags=2)
+                ap = FakeAP("/ap/phone", b"Phone", "02:00:00:00:00:01", security="wpa-psk")
+                device = FakeDevice("/dev/w0", "wlan0", [ap])
+                client = FakeClient([device], [profile])
+                agents = []
+
+                class ChangingAgent(FakeAgent):
+                    def register(self, **kwargs):
+                        super().register(**kwargs)
+                        agents.append(self)
+                        if change == "during-registration":
+                            profile.get_setting_wireless_security().set_property("psk-flags", 1)
+
+                backend = self.make_backend(client, agent_factory=ChangingAgent)
+                self.addCleanup(backend.close)
+                backend._retry_profiles.add(profile.get_uuid())
+                target = self.target(backend, kind="wifi-ap")
+                retry = backend.actions(target.ref)[0]
+                prompt = backend.execute(self.request(target, "connect", retry.parameters))
+                self.assertEqual(prompt.kind, ResultKind.NEEDS_SECRET)
+                self.assertIn("not be saved", prompt.message)
+                if change == "during-prompt":
+                    profile.get_setting_wireless_security().set_property("psk-flags", 1)
+                elif change == "profile-replaced":
+                    profile.path = "/settings/replacement"
+                elif change == "daemon-restarted":
+                    client.owner = ":1.73"
+                result = backend.provide_secret(prompt.pending, io.BytesIO(b"fixture-only"))
+                self.assertEqual(result.kind, ResultKind.ERROR)
+                self.assertFalse(any(agent.primed for agent in agents))
+                self.assertFalse(client.activation_calls)
+
+    def test_submitted_activation_only_sends_a_secret_to_the_reviewed_profile(self):
+        for changed in (False, True):
+            with self.subTest(changed=changed):
+                profile = make_profile("Phone", b"Phone", flags=2)
+                device = FakeDevice("/dev/w0", "wlan0")
+                client = FakeClient([device], [profile], active_state=1)
+                backend = self.make_backend(client, agent_factory=FakeAgent)
+                self.addCleanup(backend.close)
+                target = self.target(backend, kind="wifi-profile")
+                action = backend.actions(target.ref)[0]
+                result = backend.execute(self.request(target, "connect", action.parameters))
+                agent = backend._operations[result.pending.request_id].agent
+                args = (profile.get_uuid(), profile.path, WIFI_SECURITY_SETTING, WIFI_PSK_KEY)
+                self.assertIsNone(agent.request_secret(SecretRequest(*args, 1, False)))
+                pending = agent.request_secret(SecretRequest(*args, 2, False))
+                self.assertEqual(pending, result.pending)
+                self.assertEqual(backend.refresh(pending).kind, ResultKind.NEEDS_SECRET)
+                if changed:
+                    profile.get_setting_wireless_security().set_property("psk-flags", 1)
+                client.actives[0].state = 2
+                response = backend.provide_secret(pending, io.BytesIO(b"fixture-only"))
+                self.assertEqual(response.kind, ResultKind.ERROR if changed else ResultKind.COMPLETE)
+                self.assertEqual(len(agent.completed), 0 if changed else 1)
+                self.assertEqual(agent.closed, changed)
+
     def test_scan_requests_coalesce_and_recent_scans_are_throttled(self):
         device = FakeDevice("/dev/w0", "wlan0", hold_scan=True)
         client = FakeClient([device])
@@ -884,10 +1030,18 @@ class NetworkBackendContracts(unittest.TestCase):
             action = next(a for a in backend.actions(target.ref) if a.action_id == "rescan")
             first = backend.execute(self.request(target, "rescan", action.parameters))
             self.assertEqual(first.kind, ResultKind.PENDING)
+            self.assertIn("Requesting", first.message)
+            self.assertNotIn("accepted", backend.refresh(first.pending).message)
             second = backend.execute(self.request(target, "rescan", action.parameters))
             self.assertEqual(second.kind, ResultKind.PENDING)
             self.assertEqual(second.pending, first.pending)
             self.assertEqual(device.scan_requests, 1)
+            callback, data = device.pending_scan
+            device.pending_scan = None
+            callback(device, object(), data)
+            accepted = backend.refresh(first.pending)
+            self.assertEqual(accepted.kind, ResultKind.PENDING)
+            self.assertIn("Scanning", accepted.message)
             device.complete_scan()
             settled = backend.refresh(first.pending)
             self.assertEqual(settled.kind, ResultKind.COMPLETE)
@@ -896,6 +1050,40 @@ class NetworkBackendContracts(unittest.TestCase):
             self.assertEqual(device.scan_requests, 1)
         finally:
             backend.close()
+
+    def test_expired_scan_can_be_retried_without_canceling_a_connection(self):
+        device = FakeDevice("/dev/w0", "wlan0", hold_scan=True)
+        client = FakeClient([device])
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        target = self.target(backend, kind="wifi-device")
+        params = backend.actions(target.ref)[0].parameters
+        result = backend.execute(self.request(target, "rescan", params))
+        backend._operations[result.pending.request_id].deadline = time.monotonic() - 1
+        self.assertEqual(backend.refresh(result.pending).kind, ResultKind.ERROR)
+        retry = backend.execute(self.request(target, "rescan", params))
+        self.assertNotEqual(retry.pending, result.pending)
+        self.assertEqual(device.scan_requests, 2)
+        device.complete_scan()
+        self.assertEqual(backend.refresh(retry.pending).kind, ResultKind.COMPLETE)
+        self.assertFalse(client.deactivation_calls)
+
+    def test_inactive_networks_have_no_adapter_ip_or_system_connectivity(self):
+        active = make_profile("Juniper", b"Juniper")
+        other = make_profile("Cedar", b"Cedar")
+        ap = FakeAP("/ap/other", b"Cedar", "02:00:00:00:00:05", security="wpa-psk")
+        dev = FakeDevice("/dev/0", "wlan0", [ap], ipv4=["192.0.2.4"])
+        client = FakeClient([dev], [active, other], [FakeActive("/active/1", active, dev)], connectivity=2)
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        for kind in ("wifi-ap", "wifi-profile"):
+            candidate = self.target(backend, kind=kind, title_contains="Cedar")
+            self.assertFalse(candidate.active)
+            self.assertFalse({"Portal", "192.0.2.4"} & {f.value for f in candidate.facts})
+        current = self.target(backend, kind="wifi-profile", title_contains="Juniper")
+        facts = {f.label: f.value for f in current.facts}
+        self.assertEqual(facts["IPv4 addresses"], "192.0.2.4")
+        self.assertEqual(facts["System connectivity check"], "Portal")
 
     def test_scan_throttle_uses_native_boottime_milliseconds(self):
         # The independent GLib clock is deliberately both a different unit and
@@ -1130,7 +1318,7 @@ class NetworkBackendContracts(unittest.TestCase):
             fact_values = {fact.label: fact.value for fact in current.facts}
             self.assertEqual(fact_values["IPv4 addresses"], "192.0.2.15")
             self.assertEqual(fact_values["IPv6 addresses"], "2001:db8::15")
-            self.assertEqual(fact_values["NetworkManager connectivity check"], "Full")
+            self.assertEqual(fact_values["System connectivity check"], "Full")
 
             disconnect = backend.actions(current.ref)[0]
             self.assertEqual(disconnect.action_id, "disconnect")

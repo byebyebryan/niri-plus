@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import hashlib
 import ipaddress
@@ -202,11 +202,9 @@ class _Node:
 @dataclass(slots=True)
 class _Operation:
     pending: PendingRef
-    request_id: str
+    request: OperationRequest
     owner: str
     epoch: str
-    target_ref: TargetRef
-    action_id: str
     kind: str
     device_path: str = ""
     ap_path: str = ""
@@ -222,20 +220,19 @@ class _Operation:
     created_profile_uuid: str = ""
     created_profile_path: str = ""
     created_profile_fingerprint: str = ""
-    created_volatile: bool = False
     desired_radio: bool | None = None
     last_scan: int = 0
     scan_device: object | None = None
     cancellable: object | None = None
     agent: NetworkSecretAgent | None = None
     prompt_count: int = 0
-    state_changed: bool = False
     waiting_secret: bool = False
-    profile_reentry: bool = False
-    created_profile: object | None = None
     submitted: bool = False
-    created_at: float = field(default_factory=time.monotonic)
     deadline: float = field(default_factory=lambda: time.monotonic() + 30.0)
+
+    @property
+    def target_ref(self) -> TargetRef:
+        return self.request.target
 
 
 class NetworkBackend:
@@ -401,7 +398,7 @@ class NetworkBackend:
             str(_method(_method(active, "get_connection", default=None), "get_id", default="Wi-Fi connection"))
             for active in actives
             if int(_method(active, "get_state", default=0) or 0) != _ACTIVE_DEACTIVATED
-            and self._active_has_wifi(active) and self._active_device_paths(active).intersection(managed_paths)
+            and self._active_type(active) == _WIFI_CONNECTION_TYPE and self._active_device_paths(active).intersection(managed_paths)
         )
         radio_ref = self._ref("wifi-radio", [epoch])
         radio_status = "Global Wi-Fi on" if radio_enabled else "Global Wi-Fi off"
@@ -514,16 +511,13 @@ class NetworkBackend:
         }.get(state, "Unknown")
 
     @staticmethod
-    def _active_has_wifi(active: object) -> bool:
+    def _active_type(active: object) -> str:
+        kind = _method(active, "get_connection_type", default="")
+        if kind:
+            return str(kind)
         connection = _method(active, "get_connection", default=None)
         setting = _method(connection, "get_setting_connection", default=None) if connection else None
-        return _method(setting, "get_connection_type", default=None) == _WIFI_CONNECTION_TYPE if setting else False
-
-    @staticmethod
-    def _active_has_ethernet(active: object) -> bool:
-        connection = _method(active, "get_connection", default=None)
-        setting = _method(connection, "get_setting_connection", default=None) if connection else None
-        return _method(setting, "get_connection_type", default=None) == _ETHERNET_CONNECTION_TYPE if setting else False
+        return _method(setting, "get_connection_type", default="")
 
     @staticmethod
     def _profile_uuid(profile: object) -> str:
@@ -595,7 +589,7 @@ class NetworkBackend:
             value = None
         labels = {0: "Unknown", 1: "None", 2: "Portal", 3: "Limited", 4: "Full"}
         if value in labels:
-            facts.append(DetailFact("NetworkManager connectivity check", labels[value]))
+            facts.append(DetailFact("System connectivity check", labels[value]))
         return tuple(facts)
 
     def _add_ethernet_device_node(self, epoch: str, device: object, actives: Sequence[object]) -> None:
@@ -606,7 +600,7 @@ class NetworkBackend:
         device_actives = [
             active for active in actives
             if path in self._active_device_paths(active)
-            and self._active_has_ethernet(active)
+            and self._active_type(active) == _ETHERNET_CONNECTION_TYPE
             and int(_method(active, "get_state", default=0) or 0) != _ACTIVE_DEACTIVATED
         ]
         active = next((item for item in device_actives if int(_method(item, "get_state", default=0) or 0) == _ACTIVE_ACTIVATED), None)
@@ -715,7 +709,8 @@ class NetworkBackend:
         target = TargetSnapshot(
             ref, f"{title} · {iface}" + (f" · {security_label}" if security == "advanced" else ""), f"{security_label} · {strength}% signal", Availability.AVAILABLE if available else Availability.UNAVAILABLE,
             revision, status=status, active=connected,
-            filter_terms=(title, iface, bssid, security_label, "wifi"), facts=(*facts, *self._device_network_facts(device)), state=state,
+            filter_terms=(title, iface, bssid, security_label, "wifi"),
+            facts=facts + (self._device_network_facts(device) if connected else ()), state=state,
         )
         node = _Node(target, "ap", native=ap, device=device, ap=ap, active=active, security=security, ssid=raw_ssid, profile_matches=tuple(matched), aps=aps)
         output.append(node)
@@ -727,9 +722,7 @@ class NetworkBackend:
 
     @staticmethod
     def _active_profile_uuid(active: object) -> str:
-        connection = _method(active, "get_connection", default=None)
-        value = _method(connection, "get_uuid", default="") if connection else ""
-        return value if isinstance(value, str) else ""
+        return NetworkBackend._profile_uuid(active) or NetworkBackend._profile_uuid(_method(active, "get_connection"))
 
     @staticmethod
     def _ap_security_group(ap: object, NM: object) -> str:
@@ -894,7 +887,7 @@ class NetworkBackend:
                 DetailFact("Adapter", display_interface), DetailFact("Security", security_label),
                 DetailFact("Credential storage", self._credential_storage(secret_flags, profile_type)),
                 DetailFact("Autoconnect", "Enabled" if bool(_method(connection, "get_autoconnect", default=False)) else "Disabled"),
-                *(self._device_network_facts(device) if device is not None else ()),
+                *(self._device_network_facts(device) if connected and device is not None else ()),
             )
             state = {
                 "kind": "profile", "uuid": uuid_value, "profile_path": path, "ssid_hex": raw_ssid.hex(),
@@ -978,7 +971,7 @@ class NetworkBackend:
                 DetailFact("Adapter", display_interface), DetailFact("Interface", device_path or interface or "No matching adapter"),
                 DetailFact("Activation", "Advanced profile; use NetworkManager settings" if advanced else "Existing saved profile"),
                 DetailFact("Autoconnect", "Enabled" if bool(_method(connection, "get_autoconnect", default=False)) else "Disabled"),
-                *(self._device_network_facts(device) if device is not None else ()),
+                *(self._device_network_facts(device) if connected and device is not None else ()),
             )
             state = {
                 "kind": "wired-profile", "uuid": uuid_value, "profile_path": path,
@@ -1093,13 +1086,13 @@ class NetworkBackend:
         return DetailsSnapshot(ref, target.title, target.facts, target.revision)
 
     def actions(self, ref: TargetRef) -> Sequence[ActionSpec]:
-        try:
-            self._fresh()
-        except Exception:
-            return ()
-        node = self._nodes.get(ref)
-        if node is None:
-            return ()
+        return self.inspect_target(ref)[1]
+
+    def inspect_target(self, ref: TargetRef) -> tuple[TargetSnapshot | None, Sequence[ActionSpec]]:
+        target = self.target(ref)
+        return target, self._actions_for_node(self._nodes[ref]) if target else ()
+
+    def _actions_for_node(self, node: _Node) -> Sequence[ActionSpec]:
         if node.kind == "radio":
             if node.target.availability != Availability.AVAILABLE:
                 return ()
@@ -1109,8 +1102,6 @@ class NetworkBackend:
             parameters = {"desired_on": not powered, "impact_fingerprint": node.target.state.get("impact_fingerprint", "")}
             if powered:
                 return (ActionSpec("set-wifi-radio", "Turn Wi-Fi off", ActionKind.CONFIRM, parameters, f"Turn off Wi-Fi for all adapters ({interfaces}) and disconnect active Wi-Fi connections ({active})? Ethernet and Bluetooth remain unchanged."),)
-            if node.target.availability == Availability.UNAVAILABLE:
-                return ()
             return (ActionSpec("set-wifi-radio", "Turn Wi-Fi on", ActionKind.OPERATION, parameters),)
         if node.kind == "device":
             if node.target.availability != Availability.AVAILABLE:
@@ -1141,15 +1132,15 @@ class NetworkBackend:
                 if len(node.profile_matches) == 1:
                     profile_uuid = node.profile_matches[0]
                     retry = profile_uuid in self._retry_profiles
-                    return (ActionSpec(
-                        "connect", "Retry with a new password" if retry else "Connect saved profile",
-                        ActionKind.OPERATION,
+                    return (self._wifi_connect_action(
+                        node, "Retry with a new password" if retry else "Connect saved profile",
                         {"profile_uuid": profile_uuid, "device_path": _path(node.device), "reentry": retry},
                     ),)
                 return (ActionSpec("connect", "Choose a saved profile", ActionKind.OPERATION, enabled=False, disabled_reason="More than one saved profile matches; select the exact profile row."),)
-            if node.security in {"open", "wpa-psk", "sae"}:
-                return (ActionSpec("connect", "Connect", ActionKind.OPERATION, {"persistence_choice_required": True, "device_path": _path(node.device), "ssid_hex": node.ssid.hex(), "security": node.security}),)
-            return (ActionSpec("advanced-settings", "Open advanced network settings", ActionKind.OPERATION, {"device_path": _path(node.device), "ap_path": _path(node.ap)}, enabled=False, disabled_reason="Enterprise, legacy WPA, WEP, and advanced security require NetworkManager's native editor."),)
+            return (self._wifi_connect_action(node, "Connect", {
+                "persistence_choice_required": True, "device_path": _path(node.device),
+                "ssid_hex": node.ssid.hex(), "security": node.security,
+            }),)
         if node.kind == "profile":
             if node.active is not None:
                 profile_name = self._active_connection_name(node.active)
@@ -1170,24 +1161,48 @@ class NetworkBackend:
             device_path = str(node.target.state.get("device_path", ""))
             profile_uuid = str(node.target.state.get("uuid", ""))
             reentry = profile_uuid in self._retry_profiles
-            return (ActionSpec(
-                "connect", "Retry with a new password" if reentry else "Connect", ActionKind.OPERATION,
+            return (self._wifi_connect_action(
+                node, "Retry with a new password" if reentry else "Connect",
                 {"profile_uuid": profile_uuid, "device_path": device_path, "reentry": reentry},
             ),)
-        if node.kind == "advanced-profile":
-            return (ActionSpec(
-                "advanced-settings", "Advanced network profile", ActionKind.OPERATION,
-                {"profile_uuid": str(node.target.state.get("uuid", ""))}, enabled=False,
-                disabled_reason="VPN profiles require NetworkManager's native editor.",
-            ),)
         return ()
+
+    def _wifi_connect_action(self, node: _Node, label: str, parameters: dict[str, object]) -> ActionSpec:
+        if "profile_uuid" in parameters:
+            profile = self._profiles_by_uuid[str(parameters["profile_uuid"])]
+            parameters["profile_revision"] = self._profile_revision(profile)
+        # Only a Wi-Fi link on this adapter would be replaced. A reconnect
+        # can reuse both the profile UUID and its name, but not the active path.
+        links = sorted(
+            (path, self._active_profile_uuid(active), self._active_connection_name(active))
+            for path, active in self._active_by_path.items()
+            if int(_method(active, "get_state", default=0) or 0) != _ACTIVE_DEACTIVATED
+            and parameters["device_path"] in self._active_device_paths(active)
+            and self._active_type(active) == _WIFI_CONNECTION_TYPE
+        )
+        if not links:
+            return ActionSpec("connect", label, ActionKind.OPERATION, parameters)
+        iface = str(node.target.state["interface"])
+        destination = node.target.title.removesuffix(f" · {iface}")[:160]
+        current = ", ".join(name for _, _, name in links)[:320]
+        return ActionSpec(
+            "connect", "Switch with a new password" if parameters.get("reentry") else "Switch network",
+            ActionKind.CONFIRM, {**parameters, "replace_fingerprint": _digest([iface, links])},
+            f"Switch from {current} to ‘{destination}’ on {iface}? This may interrupt active sessions.",
+        )
 
     @staticmethod
     def _active_connection_name(active: object) -> str:
         connection = _method(active, "get_connection", default=None)
-        value = _method(connection, "get_id", default="Wi-Fi connection") if connection is not None else "Wi-Fi connection"
+        value = _method(active, "get_id") or _method(connection, "get_id")
         name = str(value or "Network connection").strip()
         return f"‘{name[:160]}’"
+
+    def _profile_revision(self, profile: object) -> str:
+        # An AP can still match the same UUID after a profile replacement or
+        # storage-policy edit. Keep the credential itself out of the revision.
+        flags = _method(self._security_setting(profile), "get_psk_flags", default=0)
+        return _digest([_path(profile), self._profile_fingerprint(profile), int(flags or 0)])
 
     def _canonical_request_parameters(self, action: ActionSpec, request: OperationRequest) -> dict[str, object] | None:
         expected = dict(action.parameters)
@@ -1209,11 +1224,9 @@ class NetworkBackend:
         pending = PendingRef(uuid.uuid4().hex, request.target, generation)
         op = _Operation(
             pending=pending,
-            request_id=request.request_id,
+            request=replace(request, parameters=dict(request.parameters)),
             owner=owner,
             epoch=epoch,
-            target_ref=request.target,
-            action_id=request.action_id,
             kind=kind,
             cancellable=self._need_modules().Gio.Cancellable.new(),
         )
@@ -1233,6 +1246,22 @@ class NetworkBackend:
             self._results.pop(next(iter(self._results)))
         return result
 
+    def _validated_action(self, request: OperationRequest) -> tuple[_Node, ActionSpec, dict[str, object]]:
+        # Resolve both the destination and any link it replaces from one inventory.
+        self._fresh()
+        node = self._nodes.get(request.target)
+        if node is None:
+            raise NetworkError("NetworkManager target changed. Refresh and select it again.")
+        if node.target.revision != request.expected_revision:
+            raise NetworkError("Network state changed. Review the refreshed action before retrying.")
+        action = next((item for item in self._actions_for_node(node) if item.action_id == request.action_id), None)
+        if action is None or not action.enabled:
+            raise NetworkError(action.disabled_reason if action else "Network action is no longer available")
+        parameters = self._canonical_request_parameters(action, request)
+        if parameters is None:
+            raise NetworkError("Network action parameters changed. Review the current choice.")
+        return node, action, parameters
+
     def execute(self, request: OperationRequest) -> OperationResult:
         signature = self._request_signature(request)
         prior = self._results.get(request.request_id)
@@ -1241,19 +1270,7 @@ class NetworkBackend:
                 return prior[1]
             return OperationResult(ResultKind.ERROR, "Request identity was reused for a different network operation.")
         try:
-            self._fresh()
-            node = self._nodes.get(request.target)
-            if node is None:
-                raise NetworkError("NetworkManager target changed; refresh and select it again")
-            if node.target.revision != request.expected_revision:
-                raise NetworkError("Network state changed; review the refreshed action before retrying")
-            actions = self.actions(request.target)
-            action = next((item for item in actions if item.action_id == request.action_id), None)
-            if action is None or not action.enabled:
-                raise NetworkError(action.disabled_reason if action else "Network action is no longer available")
-            parameters = self._canonical_request_parameters(action, request)
-            if parameters is None:
-                raise NetworkError("Network action parameters changed; review the current choice")
+            node, action, parameters = self._validated_action(request)
             if request.action_id == "set-wifi-radio":
                 desired_on = parameters.get("desired_on")
                 if type(desired_on) is not bool:
@@ -1267,36 +1284,9 @@ class NetworkBackend:
                 return self._rescan(request, node)
             if request.action_id == "disconnect":
                 return self._disconnect(request, node, parameters)
+            if request.action_id == "connect" and "profile_uuid" in parameters:
+                return self._cache_result(request, self._connect_saved(request, node, parameters))
             if request.action_id == "connect" and node.kind == "ap":
-                if node.profile_matches:
-                    if len(node.profile_matches) != 1:
-                        raise NetworkError("Several saved profiles match; select one exact profile")
-                    profile = self._profiles_by_uuid.get(node.profile_matches[0])
-                    if profile is None:
-                        raise NetworkError("Saved profile disappeared; refresh the network list")
-                    compatible_ap = next((ap for ap in node.aps if self._ap_accepts_profile(ap, profile)), None)
-                    if compatible_ap is None:
-                        raise NetworkError("Saved profile is no longer compatible with a scanned access point")
-                    op = self._new_operation(request, node, "activate")
-                    op.profile_uuid = str(_method(profile, "get_uuid", default=""))
-                    op.device_path = _path(node.device)
-                    op.ap_path = _path(compatible_ap)
-                    op.persistence = "saved"
-                    op.security = self._profile_security(profile)[0]
-                    op.ssid = node.ssid
-                    if bool(parameters.get("reentry")):
-                        op.kind = "profile-reentry"
-                        op.profile_reentry = True
-                        op.waiting_secret = True
-                        return self._cache_result(request, OperationResult(
-                            ResultKind.NEEDS_SECRET,
-                            self._storage_message("saved", int(_method(self._security_setting(profile), "get_psk_flags", default=0) or 0)),
-                            pending=op.pending, secret_prompt="Wi-Fi password",
-                        ))
-                    self._start_existing_activation(op, profile, node.device, compatible_ap)
-                    return self._submit_result(op)
-                if parameters.get("persistence") not in {"remember", "once"}:
-                    raise NetworkError("Choose whether to remember this new Wi-Fi connection first")
                 op = self._new_operation(request, node, "new-profile")
                 op.persistence = str(parameters["persistence"])
                 op.device_path = _path(node.device)
@@ -1311,58 +1301,7 @@ class NetworkBackend:
                         pending=op.pending,
                         secret_prompt="Wi-Fi password",
                     ))
-                return self._start_new_profile(op, None)
-            if request.action_id == "connect" and node.kind == "profile":
-                profile_uuid = str(node.target.state.get("uuid", ""))
-                profile = self._profiles_by_uuid.get(profile_uuid)
-                if profile is None or self._profile_uuid(profile) != profile_uuid:
-                    raise NetworkError("Saved network profile disappeared; refresh the list")
-                if node.target.state.get("connection_type") == _ETHERNET_CONNECTION_TYPE:
-                    if node.target.availability != Availability.AVAILABLE:
-                        raise NetworkError("Saved Ethernet profile is unavailable on this adapter")
-                    device_path = str(parameters.get("device_path", ""))
-                    if device_path != str(node.target.state.get("device_path", "")) or not device_path:
-                        raise NetworkError("Selected Ethernet adapter changed; review the current profile row")
-                    device = self._device_by_path.get(device_path)
-                    if device is None or int(_method(device, "get_device_type", default=-1)) not in {_DEVICE_ETHERNET, _DEVICE_VETH}:
-                        raise NetworkError("Selected Ethernet adapter disappeared")
-                    if not bool(_method(device, "get_managed", default=True)) or _method(device, "get_carrier", default=None) is False:
-                        raise NetworkError("Selected Ethernet adapter is unmanaged or has no carrier")
-                    if not self._profile_available_on_device(profile, device):
-                        raise NetworkError("Saved Ethernet profile is no longer available on this adapter")
-                    op = self._new_operation(request, node, "activate")
-                    op.profile_uuid = profile_uuid
-                    op.device_path = device_path
-                    op.persistence = "saved"
-                    self._start_existing_activation(op, profile, device, None)
-                    return self._submit_result(op)
-                reentry = bool(parameters.get("reentry"))
-                op = self._new_operation(request, node, "profile-reentry" if reentry else "activate")
-                op.profile_uuid = profile_uuid
-                op.device_path = str(parameters.get("device_path") or node.target.state.get("device_path") or "")
-                op.persistence = "saved"
-                op.security = node.security
-                op.ssid = node.ssid
-                if reentry:
-                    op.waiting_secret = True
-                    op.profile_reentry = True
-                    return self._cache_result(request, OperationResult(
-                        ResultKind.NEEDS_SECRET,
-                        message=self._storage_message(
-                            "saved",
-                            int(_method(self._security_setting(profile), "get_psk_flags", default=0) or 0),
-                        ),
-                        pending=op.pending,
-                        secret_prompt="Wi-Fi password",
-                    ))
-                device = self._device_by_path.get(op.device_path) if op.device_path else self._select_device_for_profile(profile)
-                if device is None:
-                    raise NetworkError("No compatible Wi-Fi adapter is available for this saved profile")
-                op.device_path = _path(device)
-                self._start_existing_activation(op, profile, device, None)
-                return self._submit_result(op)
-            if request.action_id == "advanced-settings":
-                raise NetworkError("Use NetworkManager's native editor for this advanced profile")
+                return self._cache_result(request, self._start_new_profile(op, None))
             raise NetworkError("Unsupported NetworkManager action")
         except (NetworkError, NMUnavailable, ValueError, TypeError) as error:
             return self._cache_result(request, OperationResult(ResultKind.ERROR, str(error)[:1024]))
@@ -1383,37 +1322,49 @@ class NetworkBackend:
             return "NetworkManager manages this profile's credential storage."
         return "NetworkManager will store this password in the new per-user profile."
 
-    def _result_target(self, ref: TargetRef) -> TargetSnapshot | None:
-        try:
-            self._fresh()
-        except Exception:
-            return None
-        node = self._nodes.get(ref)
-        return node.target if node else None
+    def _connect_saved(self, request: OperationRequest, node: _Node, parameters: Mapping[str, object]) -> OperationResult:
+        # Both a profile row and a uniquely matched AP name one exact profile
+        # and adapter. Never infer a replacement adapter from the current list.
+        profile_uuid = str(parameters["profile_uuid"])
+        profile = self._profiles_by_uuid.get(profile_uuid)
+        device = self._device_by_path.get(str(parameters["device_path"]))
+        if profile is None or self._profile_uuid(profile) != profile_uuid:
+            raise NetworkError("Saved network profile changed. Refresh the list.")
+        if device is None or device is not node.device:
+            raise NetworkError("Selected network adapter changed. Refresh the list.")
+        if node.target.state.get("connection_type") == _ETHERNET_CONNECTION_TYPE:
+            if int(_method(device, "get_device_type", default=-1)) not in {_DEVICE_ETHERNET, _DEVICE_VETH}:
+                raise NetworkError("Selected Ethernet adapter disappeared")
+            if not bool(_method(device, "get_managed", default=True)) or _method(device, "get_carrier", default=None) is False:
+                raise NetworkError("Selected Ethernet adapter is unmanaged or has no carrier")
+            if not self._profile_available_on_device(profile, device):
+                raise NetworkError("Saved Ethernet profile is no longer available on this adapter")
+        reentry = bool(parameters.get("reentry"))
+        op = self._new_operation(request, node, "profile-reentry" if reentry else "activate")
+        op.profile_uuid = profile_uuid
+        op.device_path = _path(device)
+        op.persistence = "saved"
+        op.security = self._profile_security(profile)[0] if node.kind == "ap" else node.security
+        if reentry:
+            op.waiting_secret = True
+            flags = int(_method(self._security_setting(profile), "get_psk_flags", default=0) or 0)
+            return OperationResult(ResultKind.NEEDS_SECRET, self._storage_message("saved", flags),
+                                   pending=op.pending, secret_prompt="Wi-Fi password")
+        return self._start_existing_activation(op, profile, node)
 
-    def _submit_result(self, op: _Operation) -> OperationResult:
-        self._drive(op, OPERATION_WAIT_SECONDS)
-        if op.secret_request:
-            profile = self._profiles_by_uuid.get(op.profile_uuid)
-            security = self._security_setting(profile) if profile else None
-            flags = int(_method(security, "get_psk_flags", default=0) or 0) if security else 0
-            return OperationResult(
-                ResultKind.NEEDS_SECRET, message=self._storage_message("saved", flags),
-                target=self._result_target(op.target_ref), pending=op.pending,
-                secret_prompt="Wi-Fi password",
-            )
-        if op.error:
-            self._cleanup_created_profile(op)
-            return OperationResult(ResultKind.ERROR, op.error, target=self._result_target(op.target_ref))
-        observed = self._operation_observation(op)
-        if observed is not None:
-            return observed
-        return OperationResult(ResultKind.PENDING, "NetworkManager accepted the request; connection state is still being observed.", target=self._result_target(op.target_ref), pending=op.pending)
-
-    def _start_existing_activation(self, op: _Operation, profile: object, device: object, ap: object | None) -> None:
+    def _start_existing_activation(self, op: _Operation, profile: object, node: _Node) -> OperationResult:
         client = self._client
-        modules = self._need_modules()
         self._ensure_agent(op, profile)
+        if op.agent is not None or op.kind == "profile-reentry":
+            # Registration or a credential update can run the main loop.
+            node, _, _ = self._validated_action(op.request)
+            if _path(node.device) != op.device_path or self._profiles_by_uuid.get(op.profile_uuid) is not profile:
+                raise NetworkError("The adapter or profile changed. Review the connection again.")
+        ap = None
+        if node.kind == "ap":
+            ap = next((item for item in node.aps if self._ap_accepts_profile(item, profile)), None)
+            if ap is None:
+                raise NetworkError("No compatible access point remains for this profile.")
         op.accepted = False
 
         def finished(_source: object, result: object, _data: object = None) -> None:
@@ -1429,11 +1380,13 @@ class NetworkBackend:
         self._runtime.push()
         try:
             op.submitted = True
-            client.activate_connection_async(profile, device, _path(ap) if ap else None, op.cancellable, finished, None)
+            client.activate_connection_async(profile, node.device, _path(ap) if ap else None, op.cancellable, finished, None)
         except Exception as error:
             op.error = self._friendly_nm_error(error)
         finally:
             self._runtime.pop()
+        self._drive(op, OPERATION_WAIT_SECONDS)
+        return self._operation_observation(op)
 
     def _ensure_agent(self, op: _Operation, profile: object) -> None:
         security = self._security_setting(profile)
@@ -1492,7 +1445,9 @@ class NetworkBackend:
             return None
         if request.connection_uuid != op.profile_uuid or request.connection_path != _path(self._profiles_by_uuid.get(op.profile_uuid)):
             return None
-        if request.setting_name != WIFI_SECURITY_SETTING:
+        profile = self._profiles_by_uuid.get(op.profile_uuid)
+        if (request.setting_name != WIFI_SECURITY_SETTING or request.setting_key != WIFI_PSK_KEY
+                or request.secret_flags != _method(self._security_setting(profile), "get_psk_flags")):
             return None
         op.prompt_count += 1
         op.secret_request = op.pending
@@ -1546,12 +1501,10 @@ class NetworkBackend:
                 op.accepted = bool(op.active_path)
                 profile = _method(op.active, "get_connection", default=None) if op.active else None
                 if profile is not None:
-                    op.created_profile = profile
                     op.created_profile_uuid = str(_method(profile, "get_uuid", default=""))
                     op.created_profile_path = _path(profile)
                     op.profile_uuid = op.created_profile_uuid
                     op.created_profile_fingerprint = self._profile_fingerprint(profile)
-                    op.created_volatile = op.persistence == "once"
                 if not op.accepted:
                     op.error = "NetworkManager did not accept the new connection request"
             except Exception as error:
@@ -1569,13 +1522,10 @@ class NetworkBackend:
             self._runtime.pop()
         self._drive(op, OPERATION_WAIT_SECONDS)
         if op.error:
-            return OperationResult(ResultKind.ERROR, op.error, target=self._result_target(op.target_ref))
-        observed = self._operation_observation(op)
-        if observed is not None:
-            return observed
-        return OperationResult(ResultKind.PENDING, "NetworkManager accepted the new profile; connection state is still being observed.", target=self._result_target(op.target_ref), pending=op.pending)
+            return OperationResult(ResultKind.ERROR, op.error, target=self.target(op.target_ref))
+        return self._operation_observation(op)
 
-    def _profile_reentry(self, op: _Operation, password: str) -> OperationResult:
+    def _profile_reentry(self, op: _Operation, node: _Node, password: str) -> OperationResult:
         profile = self._profiles_by_uuid.get(op.profile_uuid)
         if profile is None:
             raise NetworkError("Saved profile changed before the new credential was submitted")
@@ -1583,14 +1533,10 @@ class NetworkBackend:
         if security is None:
             raise NetworkError("Saved profile no longer has a personal Wi-Fi credential")
         flags = int(_method(security, "get_psk_flags", default=0) or 0)
-        if flags == _SECRET_AGENT_OWNED:
+        if flags in {_SECRET_AGENT_OWNED, _SECRET_NOT_SAVED}:
             self._ensure_agent(op, profile)
-            try:
-                op.agent.prime_secret(password, secret_flags=flags)
-            except (SecretStoreError, NMUnavailable) as error:
-                raise NetworkError(str(error)) from error
-        elif flags == _SECRET_NOT_SAVED:
-            self._ensure_agent(op, profile)
+            # Registration can dispatch changes. prime_secret may persist immediately.
+            node, _, _ = self._validated_action(op.request)
             op.agent.prime_secret(password, secret_flags=flags)
         else:
             # Update only the PSK value through NetworkManager. The existing
@@ -1613,24 +1559,7 @@ class NetworkBackend:
             finally:
                 self._runtime.pop()
             profile = self._profiles_by_uuid.get(op.profile_uuid, profile)
-        device = self._device_by_path.get(op.device_path) if op.device_path else self._select_device_for_profile(profile)
-        if device is None:
-            raise NetworkError("No compatible Wi-Fi adapter is available for this profile")
-        self._start_existing_activation(op, profile, device, None)
-        return self._submit_result(op)
-
-    def _select_device_for_profile(self, profile: object):
-        connection = self._connection_setting(profile)
-        interface = str(_method(connection, "get_interface_name", default="") or "") if connection else ""
-        expected_types = {_DEVICE_WIFI} if _method(connection, "get_connection_type", default="") == _WIFI_CONNECTION_TYPE else {_DEVICE_ETHERNET, _DEVICE_VETH}
-        devices = [
-            d for d in self._device_by_path.values()
-            if int(_method(d, "get_device_type", default=-1)) in expected_types
-            and (not interface or _method(d, "get_iface", default="") == interface)
-        ]
-        if len(devices) == 1:
-            return devices[0]
-        return None
+        return self._start_existing_activation(op, profile, node)
 
     def _set_radio(self, request: OperationRequest, node: _Node, enabled: bool) -> OperationResult:
         if node.kind != "radio":
@@ -1646,10 +1575,12 @@ class NetworkBackend:
         op.submitted = True
         op.accepted = True
         self._drive(op, OPERATION_WAIT_SECONDS)
-        result = self._operation_observation(op)
-        if result is None:
-            result = OperationResult(ResultKind.PENDING, "NetworkManager accepted the global radio change; waiting for observed state.", target=self._result_target(node.target.ref), pending=op.pending)
-        return self._cache_result(request, result)
+        return self._cache_result(request, self._operation_observation(op))
+
+    @staticmethod
+    def _pending_scan(op: _Operation, target: TargetSnapshot) -> OperationResult:
+        message = f"Scanning on {target.title}…" if op.accepted else f"Requesting a scan on {target.title}…"
+        return OperationResult(ResultKind.PENDING, message, target=target, pending=op.pending)
 
     def _rescan(self, request: OperationRequest, node: _Node) -> OperationResult:
         if node.kind != "device" or node.target.availability != Availability.AVAILABLE:
@@ -1659,10 +1590,11 @@ class NetworkBackend:
         now = int(_method(device, "get_last_scan", default=0) or 0)
         existing = next((
             op for op in self._operations.values()
-            if op.kind == "scan" and op.device_path == device_path and not op.error and not self._terminal(op)
+            if op.kind == "scan" and op.target_ref == request.target and op.scan_device is device
+            and not op.error and time.monotonic() < op.deadline and not self._terminal(op)
         ), None)
         if existing:
-            return self._cache_result(request, OperationResult(ResultKind.PENDING, "A scan for this adapter is already in progress.", target=node.target, pending=existing.pending))
+            return self._cache_result(request, self._pending_scan(existing, node.target))
         # libnm's last-scan uses CLOCK_BOOTTIME milliseconds, including suspend.
         # Its matching clock helper avoids both unit and suspend-offset errors.
         boottime_now_ms = self._need_modules().NM.utils_get_timestamp_msec()
@@ -1681,9 +1613,7 @@ class NetworkBackend:
         finally:
             self._runtime.pop()
         self._drive(op, 0.2)
-        if op.error:
-            return self._cache_result(request, OperationResult(ResultKind.ERROR, op.error, target=self._result_target(node.target.ref)))
-        return self._cache_result(request, OperationResult(ResultKind.PENDING, "NetworkManager accepted a rescan for this adapter.", target=node.target, pending=op.pending))
+        return self._cache_result(request, self._operation_observation(op))
 
     def _scan_finished(self, op: _Operation):
         def finished(device: object, result: object, _data: object = None) -> None:
@@ -1712,12 +1642,7 @@ class NetworkBackend:
         op.device_path = next(iter(sorted(self._active_device_paths(active))), "")
         self._start_deactivation(op, active)
         self._drive(op, OPERATION_WAIT_SECONDS)
-        if op.error:
-            return self._cache_result(request, OperationResult(ResultKind.ERROR, op.error, target=self._result_target(request.target)))
-        observed = self._operation_observation(op)
-        if observed is None:
-            observed = OperationResult(ResultKind.PENDING, "Disconnect request accepted; waiting for this active connection to stop.", target=self._result_target(request.target), pending=op.pending)
-        return self._cache_result(request, observed)
+        return self._cache_result(request, self._operation_observation(op))
 
     def _start_deactivation(self, op: _Operation, active: object) -> None:
         def finished(_source: object, result: object, _data: object = None) -> None:
@@ -1750,23 +1675,23 @@ class NetworkBackend:
         if op.kind == "radio":
             return bool(_method(self._client, "wireless_get_enabled", default=False)) == op.desired_radio
         if op.kind == "scan":
-            return bool(_method(op.scan_device, "get_last_scan", default=0) and int(_method(op.scan_device, "get_last_scan", default=0)) > op.last_scan)
+            return int(_method(op.scan_device, "get_last_scan", default=-1)) > op.last_scan
         active = self._active_by_path.get(op.active_path) if op.active_path else op.active
         if active is None:
             return False
         state = int(_method(active, "get_state", default=0) or 0)
         return state in {_ACTIVE_ACTIVATED, _ACTIVE_DEACTIVATED}
 
-    def _operation_observation(self, op: _Operation) -> OperationResult | None:
+    def _operation_observation(self, op: _Operation) -> OperationResult:
         if op.error:
-            return OperationResult(ResultKind.ERROR, op.error, target=self._result_target(op.target_ref))
+            return OperationResult(ResultKind.ERROR, op.error, target=self.target(op.target_ref))
         try:
             owner, epoch = self._owner_epoch()
         except NetworkError:
             return OperationResult(ResultKind.UNAVAILABLE, "NetworkManager disappeared; request state is unknown.")
         if owner != op.owner or epoch != op.epoch:
             return OperationResult(ResultKind.ERROR, "NetworkManager restarted; this operation handle is stale.")
-        target = self._result_target(op.target_ref)
+        target = self.target(op.target_ref)
         try:
             owner, epoch = self._owner_epoch()
         except NetworkError:
@@ -1785,14 +1710,18 @@ class NetworkBackend:
             current = bool(_method(self._client, "wireless_get_enabled", default=False))
             if current == op.desired_radio:
                 return OperationResult(ResultKind.COMPLETE, "Observed the requested global Wi-Fi radio state.", target=target)
-            return None
+            return OperationResult(ResultKind.PENDING, "Waiting for the Wi-Fi radio to change…", target, op.pending)
         if op.kind == "scan":
-            current = int(_method(op.scan_device, "get_last_scan", default=0) or 0)
-            if current > op.last_scan:
-                return OperationResult(ResultKind.COMPLETE, "Observed a fresh scan for the selected adapter.", target=target)
-            if op.error:
-                return OperationResult(ResultKind.ERROR, op.error, target=target)
-            return None
+            node = self._nodes.get(op.target_ref)
+            if not target or target.availability != Availability.AVAILABLE or not node or node.device is not op.scan_device:
+                op.error = "The Wi-Fi adapter changed or is unavailable. Refresh to try again."
+            elif self._terminal(op):
+                return OperationResult(ResultKind.COMPLETE, f"Scan complete on {target.title}.", target=target)
+            elif time.monotonic() >= op.deadline:
+                op.error = f"Scan timed out on {target.title}. Refresh to try again."
+            else:
+                return self._pending_scan(op, target)
+            return OperationResult(ResultKind.ERROR, op.error, target=target)
         if op.kind == "disconnect":
             try:
                 self._fresh()
@@ -1807,9 +1736,9 @@ class NetworkBackend:
                 return OperationResult(ResultKind.ERROR, "Active connection identity changed; no replacement was disconnected.", target=target)
             if int(_method(current, "get_state", default=0) or 0) == _ACTIVE_DEACTIVATED:
                 return OperationResult(ResultKind.COMPLETE, "Observed the selected active connection stop.", target=target)
-            return None
+            return OperationResult(ResultKind.PENDING, "Waiting for this connection to stop…", target, op.pending)
         if not op.active_path:
-            return None
+            return OperationResult(ResultKind.PENDING, "Requesting a connection from NetworkManager…", target, op.pending)
         try:
             self._fresh()
         except Exception:
@@ -1817,7 +1746,8 @@ class NetworkBackend:
         if self._owner != op.owner or self._epoch != op.epoch:
             return OperationResult(ResultKind.ERROR, "NetworkManager restarted; this operation handle is stale.")
         active = self._active_by_path.get(op.active_path)
-        if active is None:
+        # A retired handle may explain a failure, never a live connection.
+        if active is None and _method(op.active, "get_state") == _ACTIVE_DEACTIVATED:
             active = op.active
         if active is None or _path(active) != op.active_path:
             return OperationResult(ResultKind.ERROR, "Accepted connection handle is no longer available.", target=target)
@@ -1837,7 +1767,8 @@ class NetworkBackend:
                     self._retry_profiles.add(op.profile_uuid)
                 return OperationResult(ResultKind.ERROR, "Wi-Fi authentication failed. Retry explicitly with a new password.", target=target)
             return OperationResult(ResultKind.ERROR, "NetworkManager ended the connection before activation.", target=target)
-        return None
+        return OperationResult(ResultKind.PENDING, "Connecting…", target, op.pending,
+                               can_cancel_connection=op.active_path in self._active_by_path)
 
     @staticmethod
     def _friendly_nm_error(error: object) -> str:
@@ -1884,39 +1815,51 @@ class NetworkBackend:
     def provide_secret(self, pending: PendingRef, secret_stream: object) -> OperationResult:
         if self._closed:
             return OperationResult(ResultKind.ERROR, "Network controls closed; this credential prompt was canceled.")
-        op = self._find_operation(pending)
-        raw = self._read_secret(secret_stream)
+        try:
+            op = self._find_operation(pending)
+            raw = self._read_secret(secret_stream)
+        except NetworkError as error:
+            return OperationResult(ResultKind.ERROR, str(error))
         try:
             secret = self._validate_psk(raw, op.security)
             if not op.waiting_secret:
                 raise NetworkError("This operation is not waiting for a credential")
             op.waiting_secret = False
-            if op.kind == "new-profile":
-                result = self._start_new_profile(op, secret)
-                if result.kind in {ResultKind.ERROR, ResultKind.CANCELLED}:
-                    self._cleanup_created_profile(op)
-                return result
-            if op.profile_reentry:
-                result = self._profile_reentry(op, secret)
-                return result
+            if not op.submitted:
+                # The user may have roamed while entering a password. Validate
+                # before creating a profile or changing a saved credential.
+                node, _, _ = self._validated_action(op.request)
+                if op.kind == "profile-reentry":
+                    return self._profile_reentry(op, node, secret)
+                if op.kind == "new-profile":
+                    op.ap_path = _path(node.ap)
+                    result = self._start_new_profile(op, secret)
+                    if result.kind in {ResultKind.ERROR, ResultKind.CANCELLED}:
+                        self._cleanup_created_profile(op)
+                    return result
             if op.agent is None or op.secret_request != pending:
                 raise NetworkError("Credential request is stale or no longer owned by this invocation")
+            self._fresh()
+            self._find_operation(pending)
+            profile = self._profiles_by_uuid.get(op.profile_uuid)
+            if not profile or self._profile_revision(profile) != op.request.parameters.get("profile_revision"):
+                raise NetworkError("The saved profile changed. Review it before entering a password again.")
             op.agent.complete_secret(pending, secret)
             op.secret_request = None
             op.waiting_secret = False
             self._drive(op, OPERATION_WAIT_SECONDS)
-            observed = self._operation_observation(op)
-            if observed is not None:
-                return observed
-            return OperationResult(ResultKind.PENDING, "Credential submitted; waiting for NetworkManager's current connection state.", target=self._result_target(op.target_ref), pending=op.pending)
+            return self._operation_observation(op)
         except (NetworkError, NMUnavailable, SecretStoreError) as error:
             op.error = str(error)[:1024]
+            if op.agent:
+                op.agent.close()
+                op.agent = None
             self._cleanup_created_profile(op)
-            return OperationResult(ResultKind.ERROR, op.error, target=self._result_target(op.target_ref))
+            return OperationResult(ResultKind.ERROR, op.error, target=self.target(op.target_ref))
         except Exception:
             op.error = "NetworkManager could not complete this credential attempt"
             self._cleanup_created_profile(op)
-            return OperationResult(ResultKind.ERROR, op.error, target=self._result_target(op.target_ref))
+            return OperationResult(ResultKind.ERROR, op.error, target=self.target(op.target_ref))
         finally:
             raw[:] = b"\x00" * len(raw)
 
@@ -1933,10 +1876,7 @@ class NetworkBackend:
         try:
             op = self._find_operation(pending)
             self._drive(op, 0.15)
-            result = self._operation_observation(op)
-            if result is not None:
-                return result
-            return OperationResult(ResultKind.PENDING, "NetworkManager accepted the request; waiting for observed native state.", target=self._result_target(op.target_ref), pending=op.pending)
+            return self._operation_observation(op)
         except NetworkError as error:
             return OperationResult(ResultKind.ERROR, str(error))
 
@@ -1950,14 +1890,14 @@ class NetworkBackend:
                 op.waiting_secret = False
                 op.secret_request = None
                 op.error = "Credential entry was canceled; no NetworkManager request was submitted."
-                return OperationResult(ResultKind.CANCELLED, "Credential entry canceled; no NetworkManager profile or connection was submitted.", target=self._result_target(op.target_ref))
+                return OperationResult(ResultKind.CANCELLED, "Credential entry canceled; no NetworkManager profile or connection was submitted.", target=self.target(op.target_ref))
             if op.kind == "scan":
                 if op.cancellable is not None and not op.accepted:
                     op.cancellable.cancel()
-                    return OperationResult(ResultKind.CANCELLED, "The unaccepted scan request was canceled.", target=self._result_target(op.target_ref))
-                return OperationResult(ResultKind.ERROR, "NetworkManager accepted the scan; it cannot be canceled safely, so only its result will be observed.", target=self._result_target(op.target_ref))
+                    return OperationResult(ResultKind.CANCELLED, "The unaccepted scan request was canceled.", target=self.target(op.target_ref))
+                return OperationResult(ResultKind.ERROR, "NetworkManager accepted the scan; it cannot be canceled safely, so only its result will be observed.", target=self.target(op.target_ref))
             if op.kind in {"radio", "disconnect"}:
-                return OperationResult(ResultKind.ERROR, "NetworkManager accepted this operation; use the current native state before making another change.", target=self._result_target(op.target_ref))
+                return OperationResult(ResultKind.ERROR, "NetworkManager accepted this operation; use the current native state before making another change.", target=self.target(op.target_ref))
             if not op.active_path or op.active is None:
                 if op.agent and op.secret_request:
                     op.agent.cancel_pending(op.secret_request)
@@ -1965,18 +1905,18 @@ class NetworkBackend:
                     op.waiting_secret = False
                 if not op.submitted and op.cancellable is not None:
                     op.cancellable.cancel()
-                    return OperationResult(ResultKind.CANCELLED, "The unsubmitted NetworkManager request was canceled.", target=self._result_target(op.target_ref))
-                return OperationResult(ResultKind.ERROR, "NetworkManager has not returned the exact active connection handle; cancellation was not broadened to the device.", target=self._result_target(op.target_ref))
+                    return OperationResult(ResultKind.CANCELLED, "The unsubmitted NetworkManager request was canceled.", target=self.target(op.target_ref))
+                return OperationResult(ResultKind.ERROR, "NetworkManager has not returned the exact active connection handle; cancellation was not broadened to the device.", target=self.target(op.target_ref))
             self._fresh()
             if self._owner != op.owner or self._epoch != op.epoch:
                 return OperationResult(ResultKind.ERROR, "NetworkManager restarted; no replacement connection was canceled.")
             active = self._active_by_path.get(op.active_path)
             if active is None or _path(active) != op.active_path:
-                return OperationResult(ResultKind.ERROR, "Exact active connection is no longer present; no replacement was disconnected.", target=self._result_target(op.target_ref))
+                return OperationResult(ResultKind.ERROR, "Exact active connection is no longer present; no replacement was disconnected.", target=self.target(op.target_ref))
             if self._active_profile_uuid(active) != op.profile_uuid:
-                return OperationResult(ResultKind.ERROR, "Active connection profile changed; no replacement was disconnected.", target=self._result_target(op.target_ref))
+                return OperationResult(ResultKind.ERROR, "Active connection profile changed; no replacement was disconnected.", target=self.target(op.target_ref))
             if op.device_path and op.device_path not in self._active_device_paths(active):
-                return OperationResult(ResultKind.ERROR, "Active connection adapter changed; no replacement was disconnected.", target=self._result_target(op.target_ref))
+                return OperationResult(ResultKind.ERROR, "Active connection adapter changed; no replacement was disconnected.", target=self.target(op.target_ref))
             if op.agent and op.secret_request:
                 op.agent.cancel_pending(op.secret_request)
                 op.secret_request = None
@@ -1989,15 +1929,15 @@ class NetworkBackend:
             current = self._active_by_path.get(op.active_path)
             if current is None:
                 self._cleanup_created_profile(op)
-                return OperationResult(ResultKind.CANCELLED, "Canceled this exact active connection.", target=self._result_target(op.target_ref))
+                return OperationResult(ResultKind.CANCELLED, "Canceled this exact active connection.", target=self.target(op.target_ref))
             if _path(current) != op.active_path or self._active_profile_uuid(current) != op.profile_uuid:
-                return OperationResult(ResultKind.ERROR, "Active connection identity changed; no replacement was canceled.", target=self._result_target(op.target_ref))
+                return OperationResult(ResultKind.ERROR, "Active connection identity changed; no replacement was canceled.", target=self.target(op.target_ref))
             if op.device_path and op.device_path not in self._active_device_paths(current):
-                return OperationResult(ResultKind.ERROR, "Active connection adapter changed; no replacement was canceled.", target=self._result_target(op.target_ref))
+                return OperationResult(ResultKind.ERROR, "Active connection adapter changed; no replacement was canceled.", target=self.target(op.target_ref))
             if int(_method(current, "get_state", default=0) or 0) == _ACTIVE_DEACTIVATED:
                 self._cleanup_created_profile(op)
-                return OperationResult(ResultKind.CANCELLED, "Canceled this exact active connection.", target=self._result_target(op.target_ref))
-            return OperationResult(ResultKind.PENDING, "Cancellation was submitted for this exact active connection.", target=self._result_target(op.target_ref), pending=op.pending)
+                return OperationResult(ResultKind.CANCELLED, "Canceled this exact active connection.", target=self.target(op.target_ref))
+            return OperationResult(ResultKind.PENDING, "Cancellation was submitted for this exact active connection.", target=self.target(op.target_ref), pending=op.pending)
         except (NetworkError, NMUnavailable) as error:
             return OperationResult(ResultKind.ERROR, str(error))
 

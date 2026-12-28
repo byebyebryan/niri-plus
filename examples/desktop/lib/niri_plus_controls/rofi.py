@@ -103,7 +103,6 @@ class RofiRow:
     active: bool = False
     urgent: bool = False
     selectable: bool = True
-    permanent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +113,7 @@ class RofiFrame:
     rows: Sequence[RofiRow]
     selected_index: int | None = None
     initial: bool = False
+    filter_rows: bool = False
 
     def render(self) -> str:
         if len(self.rows) > MAX_ROWS:
@@ -134,7 +134,9 @@ class RofiFrame:
             headers.append(_option("new-selection", str(self.selected_index)))
         if self.initial:
             headers.append(_option("delim", r"\x1e"))
-        row_records = [_render_row(row) for row in self.rows]
+        # Preserve the inventory query for Back. It must never hide an action,
+        # a confirmation or a fact on the intervening pages.
+        row_records = [_render_row(row, permanent=not self.filter_rows) for row in self.rows]
         if self.initial:
             # Rofi reads script headers one per line. The delim header switches
             # only the entry records that follow it to RS; display markup may
@@ -162,7 +164,7 @@ def _option(key: str, value: str) -> str:
     return "\x00" + key + FIELD_SEPARATOR + value
 
 
-def _render_row(row: RofiRow) -> str:
+def _render_row(row: RofiRow, *, permanent: bool) -> str:
     options: list[str] = [
         "info",
         _json(row.info, MAX_INFO_BYTES, "row info"),
@@ -175,7 +177,7 @@ def _render_row(row: RofiRow) -> str:
         options.extend(("active", "true"))
     if row.urgent:
         options.extend(("urgent", "true"))
-    if row.permanent:
+    if permanent:
         options.extend(("permanent", "true"))
     if not row.selectable:
         options.extend(("nonselectable", "true"))
@@ -246,26 +248,6 @@ def row_for_target(target: TargetSnapshot, appearance: ControlsAppearance) -> Ro
     )
 
 
-def row_for_action(action: ActionSpec, target: TargetSnapshot) -> RofiRow:
-    label = _escape(action.label, limit=512)
-    detail = action.confirmation or action.disabled_reason
-    secondary = _escape(detail or target.summary)
-    display = f"<b>{label}</b>\n<span size=\"smaller\">{secondary}</span>"
-    info = {
-        "schema_version": 1,
-        "row": "action",
-        "target": target.ref.to_json(),
-        "action_id": action.action_id,
-    }
-    return RofiRow(
-        text=_clean(action.label, limit=512),
-        display=display,
-        info=info,
-        meta=_clean(f"{target.title} {target.summary} {action.label} {detail}", limit=8192),
-        selectable=action.enabled,
-    )
-
-
 def message_for_actions(
     actions: Sequence[ActionSpec],
     selected_action: str,
@@ -286,25 +268,24 @@ def message_for_actions(
     action_line = "Enter: " + " · ".join(labels)
     if len(actions) > 1:
         action_line += "  │  Tab: Cycle actions"
-    sections = [action_line]
-    safe_context = _escape(context, limit=1024)
-    if safe_context:
-        sections.extend(("──────────────", safe_context))
-    safe_notice = _escape(notice, limit=1024)
-    if safe_notice and safe_notice != safe_context:
-        sections.append(safe_notice)
-    return "\u2028\u2028".join(sections)
+    return _message(action_line, context, notice)
 
 
 def message_for_rows(prompt: str, context: str, notice: str, appearance: ControlsAppearance) -> str:
-    lines = [f"Enter: <span foreground=\"{appearance.colors['accent']}\" weight=\"bold\">[Choose]</span>"]
+    label = "Back" if prompt == "details" else "Choose"
+    action_line = f"Enter: <span foreground=\"{appearance.colors['accent']}\" weight=\"bold\">[{label}]</span>"
+    return _message(action_line, context, notice)
+
+
+def _message(action_line: str, context: str, notice: str) -> str:
+    lines = [action_line]
     safe_context = _escape(context, limit=1024)
     if safe_context:
-        lines.extend(("──────────────", safe_context))
+        lines.append(safe_context)
     safe_notice = _escape(notice, limit=1024)
     if safe_notice and safe_notice != safe_context:
         lines.append(safe_notice)
-    return "\u2028\u2028".join(lines)
+    return "\u2028".join(lines)
 
 
 def selected_info(info: Mapping[str, object] | None) -> tuple[str, Mapping[str, object]] | None:

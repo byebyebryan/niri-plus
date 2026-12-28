@@ -59,6 +59,29 @@ starts a missing service, unblocks a radio, changes a connection or starts
 Bluetooth discovery. NetworkManager, BlueZ and the existing audio server keep
 device ownership; the helpers add no startup service.
 
+### In the source tree (unreleased)
+
+These changes apply when building from the current source. The pinned 0.4.3
+installation below keeps its original behavior.
+
+- Search filters the list. On a pinned item, all facts and choices stay
+  visible or reachable by scrolling. **Back** restores the filtered list.
+  In Details, use **Up/Down** to scroll, **Alt+R** to reread the values and
+  **Enter** to go back.
+- **Switch network** names the Wi-Fi connection that would be replaced on
+  the selected adapter. Cancel is selected first. If that link changes
+  before submission, review the new choice. IP addresses belong to the
+  active connection or adapter. The connectivity check covers the system.
+- **Alt+R** on a Wi-Fi entry keeps search editable. Press it again to check
+  an outstanding scan on that adapter. **Rescan this adapter** opens a
+  progress view and returns to the list after a fresh scan. **Cancel
+  connection** appears only for an identified activation.
+- In Bluetooth, choose the adapter and **Find devices**. Press **Enter** on
+  **Show results now** or wait up to 20 seconds. Discovered devices appear
+  first. A **Last seen** entry has disappeared and cannot be paired.
+  Search again to check for it. Interactive pairing allows up to two minutes,
+  subject to the device's own timeout.
+
 ## Network details
 
 Choose an exact saved profile when several match. Nearby APs are grouped by

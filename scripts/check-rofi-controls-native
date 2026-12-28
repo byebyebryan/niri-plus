@@ -383,10 +383,11 @@ def key_callback(xtest, trace, *, retv, selected=None, process=None, stderr=None
 
 
 def screenshot(env, temp, label):
-    xwd = Path(temp) / f"{label}.xwd"
     png = Path(temp) / f"{label}.png"
-    subprocess.run([need("xwd"), "-root", "-silent", "-out", str(xwd)], env=env, check=True, timeout=5)
-    subprocess.run([need("magick"), str(xwd), str(png)], env=env, check=True, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Read the private display directly. Passing a 24-bit DirectColor XWD
+    # through an image decoder can swap the red and blue channels.
+    subprocess.run([need("magick"), "import", "-window", "root", "-silent", str(png)], env=env,
+                   check=True, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ocr = subprocess.run(
         [need("tesseract"), str(png), "stdout", "--psm", "6", "-l", "afr"],
         env=env,
@@ -716,14 +717,23 @@ def native_network_confirmation_and_password_escape(xtest, env, temp, theme, app
     cancelled = wait_callback(trace, after=max(0, callback_count(trace) - 1), predicate=lambda item: item["state"]["page"] == "target", process=process, stderr_path=stderr)
     if any(event.get("event") == "execute" for event in cancelled.get("backend_events", [])):
         raise RuntimeError("default Cancel performed a global radio operation")
+    # The inventory filter must leave both choices reachable. Exercise the
+    # affirmative row against the in-memory fixture, not just the wire frame.
+    press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "confirm",
+                   process=process, stderr=stderr)
+    xtest.tap("Down")
+    applied = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "target",
+                             process=process, stderr=stderr)
+    actions = [event for event in applied["backend_events"] if event["event"] == "execute"]
+    if len(actions) != 1 or actions[0]["action"] != "set-wifi-radio" or actions[0]["parameters"]["desired_on"] is not False:
+        raise RuntimeError("the filtered confirmation could not reach the exact fixture radio action")
     finish_menu(process, trace, stderr, stream, xtest, env)
 
     # A separate invocation proves Escape in the masked password child cannot
-    # reopen the controls menu after cancellation.
+    # reopen the controls menu. Filter by a signal value absent from all choices.
     process, trace, stderr, stream, _ = start_menu(Utility.NETWORK, temp, env, theme, appearance)
-    xtest.type_text("studio")
+    xtest.type_text("42")
     time.sleep(0.15)
-    xtest.tap("Down")
     xtest.tap("Return")
     wait_callback(trace, predicate=lambda item: item["state"]["page"] == "target" and item["state"]["target"]["stable_id"] == "nm:ap:studio:wlan1:02", process=process, stderr_path=stderr)
     xtest.tap("Tab")
@@ -818,7 +828,6 @@ def main():
         args.output.chmod(0o700)
     rofi = need("rofi")
     xvfb = need("Xvfb")
-    need("xwd")
     need("magick")
     need("tesseract")
     binary = Path(rofi).resolve()

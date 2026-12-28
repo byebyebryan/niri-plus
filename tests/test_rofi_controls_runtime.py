@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,7 +11,22 @@ LIB = ROOT / "components/desktop/lib"
 import sys
 sys.path.insert(0, str(LIB))
 
-from niri_plus_controls.runtime import MAX_SECRET_BYTES, _password_prompt
+from niri_plus_controls.runtime import MAX_SECRET_BYTES, _output_rows, _password_prompt
+
+
+class OutputSizingTests(unittest.TestCase):
+    @mock.patch("niri_plus_controls.runtime.subprocess.run")
+    def test_logical_rows_are_bounded_and_query_is_optional(self, run):
+        self.assertEqual(_output_rows({}), 5)
+        run.assert_not_called()
+        env = {"NIRI_SOCKET": "/fixture/niri.sock"}
+        for height, rows in ((480, 3), (640, 5), (768, 7), (1080, 9), (0, 5), ("600", 5)):
+            run.return_value.stdout = json.dumps({"logical": {"height": height}})
+            self.assertEqual(_output_rows(env), rows)
+        run.return_value.stdout = "null"
+        self.assertEqual(_output_rows(env), 5)
+        run.side_effect = FileNotFoundError()
+        self.assertEqual(_output_rows(env), 5)
 
 
 class PasswordPromptBufferTests(unittest.TestCase):

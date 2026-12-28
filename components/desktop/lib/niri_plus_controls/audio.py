@@ -175,12 +175,15 @@ class AudioBackend:
         return DetailsSnapshot(ref, target.title, target.facts, target.revision)
 
     def actions(self, ref: TargetRef) -> tuple[ActionSpec, ...]:
+        return self.inspect_target(ref)[1]
+
+    def inspect_target(self, ref: TargetRef) -> tuple[TargetSnapshot | None, tuple[ActionSpec, ...]]:
         try:
             node = self._node(ref)
         except (AudioError, ValueError):
-            return ()
+            return None, ()
         if node.target.availability == Availability.UNAVAILABLE:
-            return ()
+            return node.target, ()
         actions = []
         if not node.target.active:
             actions.append(ActionSpec("set-default", "Set default", ActionKind.OPERATION, {"direction": node.direction}))
@@ -190,7 +193,7 @@ class AudioBackend:
         if node.muted is not None:
             actions.append(ActionSpec("mute", "Unmute" if node.muted else "Mute", ActionKind.OPERATION,
                                       {"direction": node.direction, "desired_muted": not node.muted}))
-        return tuple(actions)
+        return node.target, tuple(actions)
 
     def execute(self, request: OperationRequest) -> OperationResult:
         signature = _digest([request.invocation_id, request.target.to_json(), request.action_id, dict(request.parameters)])

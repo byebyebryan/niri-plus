@@ -562,6 +562,8 @@ class BluetoothBackend:
             elif request.action_id == "pair-device" and request.target.kind == "bluetooth-device":
                 if state["powered"] is not True or state["paired"] is not False:
                     raise BluetoothError("Pairing requires a freshly discovered unpaired device on a powered adapter")
+                if request.expected_revision != record.target.revision:
+                    raise BluetoothError("Device changed. Review the pairing confirmation again.")
                 if any(entry.kind == "pairing" for entry in self._pending.values()):
                     raise BluetoothError("Another owned pairing is still pending")
                 agent = self.peer.pairing_agent(record.owner, record.path)

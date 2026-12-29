@@ -157,7 +157,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/app.py",
-      "sha256": "4338e623043432d2bf1f3e6baecf91e34142d9916b39d208042b4e3d8e9351d2",
+      "sha256": "ba3d76d8a9bbbcce9f03feedcbafc23987596d2db58c7ed027c1f8559970c962",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
@@ -190,7 +190,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/bluetooth.py",
-      "sha256": "fa92be78c8c43d9ed96c8a9e1b8cdefc3a7d804cddd28552a0bd9d85a0ee1471",
+      "sha256": "b7297bd1dd5a0b3f4820018c80140c5356f14828b9e2ec9a0e10f53e691098fc",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,

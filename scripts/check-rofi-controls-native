@@ -779,8 +779,14 @@ def native_inventory_navigation(utility, xtest, env, temp, theme, appearance):
         press("Tab", "target")
         press("Return", "saved")
         xtest.tap("Down")
+        press("Tab", "saved")
+        key_callback(xtest, trace, retv=17, selected="previous", process=process, stderr=stderr)
+        before = callback_count(trace)
+        xtest.chord("Alt_L", "r")
+        refreshed = wait_callback(trace, after=before, process=process, stderr_path=stderr)
         returned = press("Return", "list")
-        if returned["state"]["return_target"]["kind"] != "saved-networks" or returned["backend_events"]:
+        if (refreshed["selected"]["row"] != "back" or returned["selected"]["row"] != "back"
+                or returned["state"]["return_target"]["kind"] != "saved-networks" or returned["backend_events"]):
             raise RuntimeError("Back from filtered Saved lost selection or ran an operation")
     else:
         xtest.type_text("find")

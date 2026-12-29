@@ -306,6 +306,22 @@ class BluetoothContracts(unittest.TestCase):
             bus.start(self.peer.epoch, self.peer.device, DEVICE, method)
             self.assertEqual(bus.connection.call.call_args.args[7], expected)
 
+    def test_pairing_rechecks_the_reviewed_device_before_registering_an_agent(self):
+        props = self.peer.data[self.peer.device][DEVICE]
+        props["Paired"] = False
+        adapter = self.target("bluetooth-adapter")
+        discovery = self.backend.execute(self.request(adapter, "start-discovery"))
+        self.peer.watchers[0].add(self.peer.device)
+        found = self.backend.cancel(discovery.pending).target
+        self.peer.pairing_agent = mock.Mock()
+        request = self.request(found, "pair-device")
+        props["Alias"] = "Different headphones"
+        result = self.backend.execute(request)
+        self.assertEqual(result.kind, ResultKind.ERROR)
+        self.assertIn("changed", result.message)
+        self.peer.pairing_agent.assert_not_called()
+        self.assertFalse(self.peer.jobs)
+
     def test_pairing_resolves_a_random_address_without_a_duplicate_last_seen_row(self):
         props = self.peer.data[self.peer.device][DEVICE]
         props.update(Paired=False, AddressType="random")

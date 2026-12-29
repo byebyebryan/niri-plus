@@ -174,6 +174,55 @@ class ControlsFrontend(unittest.TestCase):
         self.assertEqual(app._resume_state.page, Page.LIST)
         self.assertFalse(backend.events)
 
+    def test_back_and_advanced_keep_focus_through_action_changes_and_refresh(self):
+        app, backend = self.make(Utility.NETWORK)
+        app.advanced_available = True
+        home = callback(app, 0)
+        group = next(i for i in row_info(home) if i.get("ref", {}).get("kind") == "saved-networks")
+        saved = callback(app, 1, group)
+        back = row_info(saved)[-1]
+        for code in (16, 17, 10):
+            frame = callback(app, code, back)
+            self.assertIn("\x00new-selection\x1f1\x1e", frame)
+        home = callback(app, 1, back)
+        self.assertEqual(app._resume_state.return_target.to_json(), group["ref"])
+        advanced = row_info(home)[-1]
+        self.assertEqual(advanced["row"], "advanced")
+        for code in (16, 1, 17, 10):
+            if code == 10:
+                del backend._records[TargetRef("access-point", "nm:ap:studio:wlan0:01")]
+            frame = callback(app, code, advanced)
+            index = row_info(frame).index(advanced)
+            self.assertIn(f"\x00new-selection\x1f{index}\x1e", frame)
+        self.assertFalse(app.launch_advanced)
+        self.assertFalse(backend.events)
+
+    def test_refresh_and_open_restore_a_neighbor_when_the_selected_device_vanishes(self):
+        for code in (10, 1):
+            with self.subTest(code=code):
+                app, backend = self.make(Utility.BLUETOOTH)
+                del backend._records[self.speaker]
+                frame = callback(app, code, selected_target(self.speaker))
+                self.assertIn("disappeared", app._resume_state.notice)
+                self.assertEqual(app._resume_state.page, Page.LIST)
+                self.assertIn("\x00new-selection\x1f2\x1e", frame)
+                self.assertEqual(row_info(frame)[2]["ref"]["kind"], "bluetooth-adapter")
+                self.assertFalse(backend.events)
+
+    def test_disappearing_device_does_not_leave_find_devices_selected(self):
+        app, backend = self.make(Utility.BLUETOOTH)
+        selected = row_info(callback(app, 0))[0]
+        for ref in tuple(backend._records):
+            if ref.kind == "bluetooth-device":
+                del backend._records[ref]
+        frame = callback(app, 10, selected)
+        find, adapter = row_info(frame)
+        self.assertEqual(find["ref"]["kind"], "find-devices")
+        self.assertIn("\x00new-selection\x1f1\x1e", frame)
+        callback(app, 1, adapter)
+        self.assertEqual(app._resume_state.page, Page.TARGET)
+        self.assertFalse(backend.events)
+
     def test_saved_search_does_not_split_a_name_at_the_filter_term_limit(self):
         backend = FixtureBackend(Utility.NETWORK)
         record = backend._records[TargetRef("wifi-profile", "nm:uuid:guest-unavailable")]

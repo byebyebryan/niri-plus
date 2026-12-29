@@ -374,10 +374,10 @@ class ControlsApp:
                         Utility.AUDIO: "pavucontrol"}[self.utility]
                 rows.append(RofiRow("Advanced settings", f"Advanced settings\n<span size=\"smaller\">Open {tool}</span>",
                                     {"schema_version": 1, "row": "advanced"}, meta=f"{tool} advanced settings recovery"))
-            selected_ref = self._selected_target(selected)
-            if selected_ref is None and state.return_target is not None:
-                selected_ref = state.return_target
-            index = self._find_index(targets, selected_ref)
+            if selected and selected[0] in {"back", "advanced"}:
+                index = next((i for i, row in enumerate(rows) if row.info["row"] == selected[0]), None)
+            else:
+                index = self._find_index(targets, self._selected_target(selected) or state.return_target)
             if index is None:
                 index = 0 if targets else None
             actions, state = self._active_action(state, None)
@@ -545,7 +545,8 @@ class ControlsApp:
                 return self._return_to_parent(replace(state, return_target=SAVED, notice=""))
             if state.page == Page.LIST and selected and selected[0] == "advanced" and self.advanced_available:
                 if state.action_id == "details":
-                    return self._render(replace(state, notice="Advanced opens the existing native editor or recovery tool; it does not alter state by opening this menu.")).render()
+                    return self._render(replace(state, notice="Open launches the native editor or recovery tool."),
+                                        selected=selected).render()
                 self.launch_advanced = True
                 return None
             entry = self._selected_target(selected)
@@ -559,8 +560,7 @@ class ControlsApp:
             ref = self._lists.discovery.get(entry, entry)
             target = self._target(ref, fresh=True)
             if target is None:
-                self._refresh_inventory()
-                return self._render(replace(state, notice="That item disappeared; the inventory was refreshed."), selected=selected).render()
+                return self._reload_list(replace(state, notice="That item disappeared. The list was refreshed."), selected)
             previous, following = self._neighbors(targets, entry)
             state = replace(state, target=ref, parent_page=state.page, return_target=entry,
                             return_previous=previous, return_next=following, notice="")
@@ -794,11 +794,7 @@ class ControlsApp:
                 return self._return_to_parent(replace(state, notice="State changed. Review the updated action."))
             return self._render(replace(state, notice="Target state refreshed.")).render()
         if state.page in {Page.LIST, Page.SAVED}:
-            self._refresh_inventory()
-            notice = self._scan_selected_adapter(self._selected_target(selected))
-            if notice:
-                self._refresh_inventory()
-            return self._render(replace(state, notice=notice or "Inventory refreshed."), selected=selected).render()
+            return self._reload_list(replace(state, notice=""), selected, refresh=True)
         if state.target is not None:
             target = self._target(state.target, fresh=True)
             if target is not None:
@@ -919,28 +915,48 @@ class ControlsApp:
                     notice=state.notice,
                 )
             ).render()
-        self._refresh_inventory()
-        targets = self._list_targets(parent)
-        return_ref = state.return_target
-        if return_ref not in {item.ref for item in targets}:
-            return_ref = next((ref for ref in (state.return_next, state.return_previous) if ref and ref in {item.ref for item in targets}), None)
-            notice = state.notice or "The previous target disappeared; selected the nearest surviving item."
-        else:
-            notice = state.notice
-        if return_ref is None and targets:
-            return_ref = targets[0].ref
-        state = replace(
+        return self._reload_list(replace(
             state,
             page=parent,
-            return_target=return_ref,
             action_id="open",
             target=None,
             parent_page=None,
             return_page=None,
             pending_action="",
-            notice=notice,
-        )
-        return self._render(state).render()
+        ))
+
+    def _reload_list(
+        self,
+        state: UIState,
+        selected: tuple[str, Mapping[str, object]] | None = None,
+        *,
+        refresh: bool = False,
+    ) -> str:
+        """Restore the selected identity or a surviving neighbor after a new observation."""
+        ref = self._selected_target(selected)
+        if ref:
+            previous, following = self._neighbors(self._list_targets(state.page), ref)
+            state = replace(state, return_target=ref, return_previous=previous, return_next=following)
+        self._refresh_inventory()
+        scan = self._scan_selected_adapter(ref) if refresh else ""
+        if scan:
+            self._refresh_inventory()
+        notice = scan or state.notice
+        if selected and selected[0] in {"back", "advanced"}:
+            return self._render(replace(state, notice=notice or "Inventory refreshed."), selected=selected).render()
+        targets = self._list_targets(state.page)
+        available = {item.ref for item in targets}
+        focus = state.return_target
+        if focus is not None and focus not in available:
+            # A second Enter on an automatic fallback must not start discovery.
+            available.difference_update(self._lists.discovery)
+            focus = next((r for r in (state.return_next, state.return_previous) if r in available), None)
+            if focus is None:
+                focus = next((t.ref for t in targets if t.ref in available), None)
+            notice = notice or "The selected item disappeared. Review the updated list."
+        if refresh and not notice:
+            notice = "Inventory refreshed."
+        return self._render(replace(state, return_target=focus, notice=notice)).render()
 
     def _return_from_adjust(self, state: UIState) -> str:
         if state.target is None:

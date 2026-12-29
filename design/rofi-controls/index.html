@@ -86,7 +86,7 @@ footer{margin-top:32px;font-size:12px;color:var(--muted)}[hidden]{display:none!i
   <p class="eyebrow">Niri Plus / direct Rofi controls</p>
   <h1>Everyday controls, a few keystrokes away.</h1>
   <p class="lead">Choose a network, adjust an audio device, or pair and reconnect a Bluetooth device. Each operation stays attached to the target you opened.</p>
-  <p class="notice"><strong>Design illustration · fictional data.</strong> The sample controls below change this page’s local fixture only. They do not operate the computer. Network credentials and Bluetooth authentication values are shown as synthetic, input-free samples. The native Bluetooth candidate passed 10 behavioral checks against a synthetic BlueZ service through GIO methods and Agent1; resource counters were clean. Physical-device proof remains pending.</p>
+  <p class="notice"><strong>Design illustration · fictional data.</strong> Try the action strip used in the 0.4.3 reference. Changes stay on this page, and all credentials and pairing codes are simulated. For selectable actions and Forget, see the <a href="../../docs/recipes/rofi-controls.md#wi-fi-and-bluetooth-actions">0.12.0 Wi-Fi and Bluetooth guide</a>.</p>
 </header>
 <main>
 <div class="layout">
@@ -180,14 +180,14 @@ footer{margin-top:32px;font-size:12px;color:var(--muted)}[hidden]{display:none!i
   <div class="cards">
     <div class="card"><span class="number">01 / Network</span><h3>Warn before open Wi-Fi</h3><p>Every open-network Connect action shows a Cancel-first warning naming the network and interface. Continuing rechecks that same target’s security and revision. New profiles then offer persistence choices; saved open profiles proceed to activation. The global Wi-Fi switch names affected interfaces and connections; Ethernet remains outside its scope.</p></div>
     <div class="card"><span class="number">02 / Audio</span><h3>Adjust without losing the target</h3><p>Set an output or input default, then use a focused Adjust page for repeatable ±5% and mute actions. Changes update inline. Volume adjustments never unmute a microphone.</p></div>
-    <div class="card"><span class="number">03 / Bluetooth</span><h3>Pair, then choose trust</h3><p>Pair a discovered device after a Cancel-first preflight that names its address and adapter. PIN/passkey prompts, matching-code confirmation and keyboard display are temporary and device-scoped. Trust is a separate confirmed action after pairing. Ten behavioral checks passed against a synthetic BlueZ service through GIO methods and Agent1; physical-device proof remains pending.</p></div>
+    <div class="card"><span class="number">03 / Bluetooth</span><h3>Pair, then choose trust</h3><p>Check the device address and adapter before pairing. Cancel is selected first. PINs, passkeys and matching codes appear only during pairing. Trust is a separate choice. The <a href="../../docs/planning/rofi-controls-implementation-receipt.md">original test record</a> covers a simulated BlueZ service. Physical pairing still needs a separate check.</p></div>
   </div>
 </section>
 <section class="section">
   <h2>Keep the desktop easy to reason about.</h2>
   <p class="muted">SwayNC shows status. Rofi performs short actions. NetworkManager, the audio service and BlueZ keep control of devices. Advanced settings hands off to the installed native editor or recovery tool. Session and Clipboard retain their own helpers.</p>
   <details><summary>Close menu, Cancel connection and Stop waiting</summary><p class="muted" style="margin-top:12px">Close menu dismisses the picker. Network’s separate Cancel connection targets its owned activation and does not restore an earlier link. Bluetooth’s Stop waiting ends this client’s observation; the native connection request may still finish. The web sample changes no real service.</p></details>
-  <div class="links"><a href="../../recipes/rofi-controls/">Public scope and acceptance guide →</a><a href="https://dev.byebyebryan.com/niri-plus/design/">Current desktop identity</a><a href="https://dev.byebyebryan.com/niri-plus/setup/">Published setup overview</a></div>
+  <div class="links"><a href="../../docs/recipes/rofi-controls.md">Public scope and acceptance guide →</a><a href="https://dev.byebyebryan.com/niri-plus/design/">Current desktop identity</a><a href="https://dev.byebyebryan.com/niri-plus/setup/">Published setup overview</a></div>
 </section>
 </main>
 <footer>Plus picker interaction refinement · 2026-10-29 · fictional sample state only · no native service, device, rollout or release acceptance.</footer>

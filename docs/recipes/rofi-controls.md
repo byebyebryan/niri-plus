@@ -19,7 +19,7 @@ pins the complete 44-file bundle, API 1:
 | Identity and public source snapshot | `07cf4a393314c195ace7e66d162f21d3a2f73136` |
 | Independent `design/identity.json` SHA-256 | `c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e` |
 
-[Try the interactive illustration](../../design/rofi-controls/index.html).
+[Try the 0.4.3 action strip illustration](../../design/rofi-controls/index.html).
 It uses fictional devices and simulated outcomes. The green frame marks a
 connected/default device; blue marks keyboard selection. Muted, Saved and
 Paired remain readable text states.

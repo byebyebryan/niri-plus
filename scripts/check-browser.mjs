@@ -282,7 +282,13 @@ try {
     assert.doesNotMatch(await page.content(), /\/niri-plus\/story\//i, `retired page URL in current route metadata: ${route || "home"}`);
   }
   checks += 8;
-  await page.goto(origin + "recipes/rofi-controls/");
+  await page.goto(origin + "design/rofi-controls/");
+  const pickerNote = page.locator("header .notice");
+  assert.match(await pickerNote.innerText(), /action strip used in the 0\.4\.3 reference/);
+  await pickerNote.getByRole("link", { name: /Wi-Fi and Bluetooth guide/ }).click();
+  assert.equal(page.url(), origin + "recipes/rofi-controls/#wi-fi-and-bluetooth-actions");
+  assert.equal(await page.locator("h3:target").innerText(), "Wi-Fi and Bluetooth actions");
+  checks += 3;
   const recipeClip = page.locator('[data-native-demo="controls-sidebar-800"] video');
   assert.equal(await recipeClip.count(), 1);
   assert.ok((await recipeClip.getAttribute("poster")).endsWith("assets/demo-controls-sidebar-800.png"));

@@ -59,10 +59,13 @@ starts a missing service, unblocks a radio, changes a connection or starts
 Bluetooth discovery. NetworkManager, BlueZ and the existing audio server keep
 device ownership; the helpers add no startup service.
 
-### In the source tree (unreleased)
+### Wi-Fi and Bluetooth actions
 
-These changes apply when building from the current source. The pinned 0.4.3
-installation below keeps its original behavior.
+**0.12.0 candidate (unreleased).** These actions are available when building
+from the current source. The pinned 0.4.3 installation below keeps its
+original behavior. If your installer lists files individually, include
+`action_menu.py` and `inventory.py` with the rest of `niri_plus_controls`.
+All three launchers use this package, including Audio.
 
 - Open a Network or Bluetooth item to see its actions. Use **Up/Down** and
   **Enter** to choose a row. **Tab** and **Shift+Tab** move the same
@@ -89,7 +92,11 @@ installation below keeps its original behavior.
 - **Alt+R** on a Wi-Fi entry keeps search editable. Press it again to check
   an outstanding scan on that adapter. **Rescan this adapter** opens a
   progress view and returns to the list after a fresh scan. **Cancel
-  connection** appears only for an identified activation.
+  connection** appears only while the exact request is activating. If the
+  connection finishes first, it stays up. Choose **Disconnect** to end it.
+- Turning off Wi-Fi or a Bluetooth adapter asks you to review the affected
+  connections. If a connection changes, review the action again, even if
+  the new device or network has the same name.
 - Bluetooth shows connected devices first. Devices with the same name
   show their addresses. When Bluetooth is off, open an adapter to reach
   its power controls.

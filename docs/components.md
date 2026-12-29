@@ -119,6 +119,13 @@ Historical recordings retain their component tuple and identity source in
 [media provenance](../assets/provenance.json), with their capture date and
 component version beside the player.
 
+The **0.12.0 source candidate** is unreleased. It adds selectable
+[Wi-Fi and Bluetooth actions](recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)
+and confirmed removal of saved networks and paired devices. Compared with
+0.11.0, two Python modules are new and eight have changed, all within
+`desktop/lib/niri_plus_controls`. Select the complete package and its
+launchers together. The numbered Arch installation stays on 0.4.3.
+
 The published optional session screen includes the 0.9.2 visible-countdown fix in the
 [unified session screen](recipes/session.md#optional-unified-session-screen).
 All six actions execute after their cancellable countdown; Cancel or Escape

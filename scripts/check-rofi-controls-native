@@ -80,6 +80,7 @@ class XTest:
             ctypes.POINTER(ctypes.c_uint),
         ]
         self.x11.XGetWindowAttributes.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(_XWindowAttributes)]
+        self.x11.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
         self.x11.XFree.argtypes = [ctypes.c_void_p]
         self.xtst.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
         self.xtst.XTestFakeKeyEvent.restype = ctypes.c_int
@@ -131,7 +132,7 @@ class XTest:
         self.x11.XFlush(self.display)
         time.sleep(0.15)
 
-    def window_geometry(self):
+    def _mapped_windows(self):
         root_window = self.x11.XDefaultRootWindow(self.display)
         root_return = ctypes.c_ulong()
         parent_return = ctypes.c_ulong()
@@ -142,19 +143,31 @@ class XTest:
             ctypes.byref(children), ctypes.byref(count),
         ):
             raise RuntimeError("could not inspect windows on the private X server")
-        geometries = []
+        windows = []
         try:
             for index in range(count.value):
                 attrs = _XWindowAttributes()
                 if self.x11.XGetWindowAttributes(self.display, children[index], ctypes.byref(attrs)) and attrs.map_state == 2:
-                    geometries.append((attrs.width * attrs.height, attrs.x, attrs.y, attrs.width, attrs.height))
+                    windows.append((children[index], attrs.x, attrs.y, attrs.width, attrs.height))
         finally:
             if children:
                 self.x11.XFree(children)
-        if not geometries:
-            raise RuntimeError("no mapped Rofi window exists on the private X server")
-        _, x, y, width, height = max(geometries)
+        if not windows:
+            raise RuntimeError("no mapped window exists on the private X server")
+        return windows
+
+    def window_geometry(self):
+        _, x, y, width, height = max(self._mapped_windows(), key=lambda item: item[3] * item[4])
         return x, y, width, height
+
+    def focus_compositor(self, dimensions):
+        windows = [item for item in self._mapped_windows() if item[3:] == dimensions]
+        if len(windows) != 1:
+            raise RuntimeError("expected a single matching compositor window on the private X server")
+        window, x, y, _, _ = windows[0]
+        self.move(x + 20, y + 20)
+        self.x11.XSetInputFocus(self.display, window, 2, 0)
+        self.x11.XSync(self.display, 0)
 
     def click_primary(self):
         self.xtst.XTestFakeButtonEvent(self.display, 1, 1, 0)
@@ -906,7 +919,7 @@ def native_audio_adjustments(xtest, env, temp, theme, appearance):
         entry = wait_callback(trace, after=before, predicate=lambda item: item["state"]["action_id"] == "volume-up", process=process, stderr_path=stderr)
         if f"{expected}%" not in entry.get("frame", ""):
             raise RuntimeError(f"native Audio did not render the updated {expected}% value inline")
-    # Adjust action strip: Volume+, Volume-, Mute. The same pinned device remains
+    # Adjust rows: Volume+, Volume-, Mute. The same pinned device remains
     # selected after both repeated operations and action cycling.
     xtest.tap("Tab")
     xtest.tap("Tab")
@@ -927,6 +940,94 @@ def native_audio_adjustments(xtest, env, temp, theme, appearance):
     if SENTINEL in trace.read_bytes():
         raise RuntimeError("Audio UI state unexpectedly contains the credential sentinel")
 
+    process, trace, stderr, stream, _ = start_menu(Utility.AUDIO, temp, env, theme, appearance)
+    xtest.type_text("player")
+    time.sleep(0.15)
+    leaf = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "target",
+                          process=process, stderr=stderr)
+    if "Move to Headphones" not in leaf["frame"] or "Set default" in leaf["frame"]:
+        raise RuntimeError("Playback leaf omitted its independent route")
+    xtest.tap("Down")
+    xtest.tap("Down")
+    moved = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "target",
+                           process=process, stderr=stderr)
+    events = [event for event in moved["backend_events"] if event["event"] == "execute"]
+    if (len(events) != 1 or events[0]["target"] != "pw:stream:player:81"
+            or events[0]["parameters"] != {"output": "pw:device:headphones:72"}
+            or "Move to USB speakers" not in moved["frame"] or moved["state"]["action_id"] != "details"):
+        raise RuntimeError("Explicit arrow selection did not change just the selected stream")
+    finish_menu(process, trace, stderr, stream, xtest, env)
+
+
+def native_system_controls(xtest, env, temp, theme, appearance):
+    process, trace, stderr, stream, _ = start_menu(Utility.SYSTEM, temp, env, theme, appearance)
+
+    def press(key, page, utility):
+        return press_and_wait(xtest, trace, key, lambda item: item["state"]["page"] == page
+                              and item["state"]["utility"] == utility, process=process, stderr=stderr)
+
+    def restarted(page):
+        return wait_callback(trace, predicate=lambda item: item["retv"] == 0 and item["state"]["page"] == page,
+                             process=process, stderr_path=stderr)
+
+    def capture(label, text):
+        # A callback can precede the first painted frame of a new Rofi.
+        for _ in range(3):
+            _, ocr = screenshot(env, temp, label)
+            if text in ocr.casefold():
+                return
+        raise RuntimeError(f"{label} did not visibly render {text!r}")
+
+    initial = latest_callback(trace)
+    capture("system-directory", "bluetooth")
+    xtest.type_text("caffeine")
+    time.sleep(0.15)
+    power = press("Return", "list", "power")
+    if power["state"]["invocation_id"] == initial["state"]["invocation_id"]:
+        raise RuntimeError("System reused directory state instead of opening the direct Power picker")
+    capture("power-list", "suspend")
+    xtest.type_text("prevent")
+    time.sleep(0.15)
+    leaf = press("Return", "target", "power")
+    if leaf["state"]["target"]["stable_id"] != "awake" or leaf["state"]["action_id"] != "details":
+        raise RuntimeError("Power opened the wrong idle action")
+    capture("power-durations", "minutes")
+    xtest.tap("Down")
+    held = press("Return", "target", "power")
+    if held["selected"]["action"] != "hold-900" or "Resume normal idle policy" not in held["frame"]:
+        raise RuntimeError("Power did not expose the active hold")
+    press("Tab", "target", "power")
+    resumed = press("Return", "target", "power")
+    if resumed["selected"]["action"] != "normal" or "Normal idle policy restored" not in resumed["frame"]:
+        raise RuntimeError("Power did not restore normal idle policy")
+    finish_menu(process, trace, stderr, stream, xtest, env)
+
+    process, trace, stderr, stream, _ = start_menu(Utility.DISPLAY, temp, env, theme, appearance)
+    capture("display-list", "kanshi")
+    press("Return", "target", "display")
+    press("Tab", "target", "display")
+    for level in (50, 55):
+        changed = press("Return", "target", "display")
+        if changed["selected"]["action"] != "brightness-up" or f"{level}%" not in changed["frame"]:
+            raise RuntimeError("Display did not refresh brightness on repeated Enter")
+    press("Tab", "target", "display")
+    press("Tab", "target", "display")
+    press("Return", "list", "display")
+    xtest.type_text("profiles")
+    time.sleep(0.15)
+    press("Return", "target", "display")
+    xtest.tap("Down")
+    press("Return", "pending", "display")
+    pending = restarted("pending")
+    if pending["state"]["action_id"] != "revert-display" or "Reverts in" not in pending["frame"]:
+        raise RuntimeError("Display did not default to Revert")
+    capture("display-preview", "revert")
+    result = press("Return", "target", "display")
+    if result["selected"]["action"] != "revert-display" or "restored" not in result["frame"]:
+        raise RuntimeError("Enter did not restore the previous display setting")
+    restarted("target")
+    finish_menu(process, trace, stderr, stream, xtest, env)
+
 
 def main():
     global BIN
@@ -934,7 +1035,7 @@ def main():
     parser.add_argument("--desktop-dir", type=Path, default=ROOT / "components/desktop",
                         help="Source or extracted bundle desktop module (bin/ plus lib/)")
     parser.add_argument("--output", type=Path, help="New/empty private artifact directory; retains screenshots and redacted fixture traces")
-    parser.add_argument("--only", choices=("all", "audio", "network", "bluetooth"), default="all")
+    parser.add_argument("--only", choices=("all", "audio", "network", "bluetooth", "system"), default="all")
     args = parser.parse_args()
     BIN = args.desktop_dir.resolve() / "bin"
     if args.output:
@@ -985,6 +1086,8 @@ def main():
                 native_forget(Utility.BLUETOOTH, xtest, env, temp, theme, appearance)
             if args.only in {"all", "audio"}:
                 native_audio_adjustments(xtest, env, temp, theme, appearance)
+            if args.only in {"all", "system"}:
+                native_system_controls(xtest, env, temp, theme, appearance)
         finally:
             if xtest is not None:
                 xtest.close()

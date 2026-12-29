@@ -21,6 +21,9 @@ class Utility(StrEnum):
     NETWORK = "network"
     AUDIO = "audio"
     BLUETOOTH = "bluetooth"
+    POWER = "power"
+    DISPLAY = "display"
+    SYSTEM = "system"
 
 
 class Availability(StrEnum):
@@ -192,6 +195,8 @@ class ActionSpec:
     confirmation: str = ""
     enabled: bool = True
     disabled_reason: str = ""
+    description: str = ""
+    quick: bool = False
 
     def __post_init__(self) -> None:
         _bounded_text(self.action_id, "action id", 128)
@@ -201,6 +206,8 @@ class ActionSpec:
             _bounded_text(self.confirmation, "confirmation", 1024)
         if self.disabled_reason:
             _bounded_text(self.disabled_reason, "disabled reason", 512)
+        if self.description:
+            _bounded_text(self.description, "action description", 512)
 
 
 @dataclass(frozen=True, slots=True)

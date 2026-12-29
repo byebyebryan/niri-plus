@@ -1,5 +1,5 @@
 {
-  "version": "0.12.0",
+  "version": "0.13.0",
   "modules": {
     "desktop": {
       "prerequisites": [
@@ -8,9 +8,12 @@
         "Python 3.11 or newer for the Python helpers",
         "For opt-in lid-aware idle suspend: PyGObject with GIO, swayidle with logind support, UPower and a readable Linux ACPI lid state",
         "For opt-in Close All: Niri IPC with windows and close-window --id; the captured graphical session's owned NIRI_SOCKET",
-        "Rofi 2.0 for direct Network, Audio and Bluetooth controls",
+        "Rofi 2.0 for direct Network, Audio, Bluetooth, Power, Display and System controls",
         "PyGObject with NetworkManager/libnm and libsecret introspection for Network; BlueZ D-Bus for Bluetooth",
         "pactl and an existing PulseAudio-compatible server for Audio; existing native owners are not installed or started by a menu",
+        "For Power: PyGObject with GIO for UPower and power-profiles-daemon. Temporary idle overrides use the matching desktop-power idle service, session and system buses, swayidle with logind support and a readable lid state on laptops",
+        "For Display: Niri IPC for output settings, existing named Kanshi profiles with kanshictl, brightnessctl for backlights and optional ddcutil with access to the selected external monitor",
+        "For System: optional swaync-client for Notifications and desktop-session-menu for Session",
         "For opt-in away mode: libwayland-client and ext-idle-notify v2, or existing read access to physical evdev input",
         "For opt-in manual session confirmation: PyGObject with GTK 3 and GtkLayerShell introspection; Niri IPC for focused output selection on multiple monitors; optional desktop-session/confirmation.toml for Session menu admission",
         "For the opt-in native session screen: GTK 3/PyGObject and GtkLayerShell, Niri IPC, an existing lock service and independently selected desktop-away controller; desktop-session/power.toml for Suspend; Noto Sans and a symbolic icon theme for the selected appearance"
@@ -78,6 +81,18 @@
     },
     {
       "path": "components/desktop/share/applications/niri-plus-network.desktop",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/share/applications/niri-plus-power.desktop",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/share/applications/niri-plus-display.desktop",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/share/applications/niri-plus-system.desktop",
       "module": "desktop"
     },
     {
@@ -177,11 +192,27 @@
       "module": "desktop"
     },
     {
+      "path": "components/desktop/lib/niri_plus_controls/controls.py",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/lib/niri_plus_controls/display.py",
+      "module": "desktop"
+    },
+    {
       "path": "components/desktop/lib/niri_plus_controls/fixture.py",
       "module": "desktop"
     },
     {
+      "path": "components/desktop/lib/niri_plus_controls/idle.py",
+      "module": "desktop"
+    },
+    {
       "path": "components/desktop/lib/niri_plus_controls/inventory.py",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/lib/niri_plus_controls/layout.py",
       "module": "desktop"
     },
     {
@@ -201,11 +232,19 @@
       "module": "desktop"
     },
     {
+      "path": "components/desktop/lib/niri_plus_controls/power.py",
+      "module": "desktop"
+    },
+    {
       "path": "components/desktop/lib/niri_plus_controls/rofi.py",
       "module": "desktop"
     },
     {
       "path": "components/desktop/lib/niri_plus_controls/runtime.py",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/lib/niri_plus_controls/system.py",
       "module": "desktop"
     },
     {
@@ -222,6 +261,18 @@
     },
     {
       "path": "components/desktop/bin/desktop-bluetooth-menu",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/bin/desktop-power-menu",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/bin/desktop-display-menu",
+      "module": "desktop"
+    },
+    {
+      "path": "components/desktop/bin/desktop-system-menu",
       "module": "desktop"
     },
     {
@@ -287,6 +338,18 @@
     {
       "path": "examples/desktop/direct-controls/niri-plus-network.desktop",
       "component": "components/desktop/share/applications/niri-plus-network.desktop"
+    },
+    {
+      "path": "examples/desktop/direct-controls/niri-plus-power.desktop",
+      "component": "components/desktop/share/applications/niri-plus-power.desktop"
+    },
+    {
+      "path": "examples/desktop/direct-controls/niri-plus-display.desktop",
+      "component": "components/desktop/share/applications/niri-plus-display.desktop"
+    },
+    {
+      "path": "examples/desktop/direct-controls/niri-plus-system.desktop",
+      "component": "components/desktop/share/applications/niri-plus-system.desktop"
     },
     {
       "path": "examples/desktop/niri-plus-session.desktop",
@@ -390,12 +453,28 @@
       "component": "components/desktop/lib/niri_plus_controls/bt_agent.py"
     },
     {
+      "path": "examples/desktop/lib/niri_plus_controls/controls.py",
+      "component": "components/desktop/lib/niri_plus_controls/controls.py"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/display.py",
+      "component": "components/desktop/lib/niri_plus_controls/display.py"
+    },
+    {
       "path": "examples/desktop/lib/niri_plus_controls/fixture.py",
       "component": "components/desktop/lib/niri_plus_controls/fixture.py"
     },
     {
+      "path": "examples/desktop/lib/niri_plus_controls/idle.py",
+      "component": "components/desktop/lib/niri_plus_controls/idle.py"
+    },
+    {
       "path": "examples/desktop/lib/niri_plus_controls/inventory.py",
       "component": "components/desktop/lib/niri_plus_controls/inventory.py"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/layout.py",
+      "component": "components/desktop/lib/niri_plus_controls/layout.py"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/model.py",
@@ -414,12 +493,20 @@
       "component": "components/desktop/lib/niri_plus_controls/nm_bus.py"
     },
     {
+      "path": "examples/desktop/lib/niri_plus_controls/power.py",
+      "component": "components/desktop/lib/niri_plus_controls/power.py"
+    },
+    {
       "path": "examples/desktop/lib/niri_plus_controls/rofi.py",
       "component": "components/desktop/lib/niri_plus_controls/rofi.py"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/runtime.py",
       "component": "components/desktop/lib/niri_plus_controls/runtime.py"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/system.py",
+      "component": "components/desktop/lib/niri_plus_controls/system.py"
     },
     {
       "path": "examples/desktop/desktop-controls",
@@ -436,6 +523,18 @@
     {
       "path": "examples/desktop/desktop-bluetooth-menu",
       "component": "components/desktop/bin/desktop-bluetooth-menu"
+    },
+    {
+      "path": "examples/desktop/desktop-power-menu",
+      "component": "components/desktop/bin/desktop-power-menu"
+    },
+    {
+      "path": "examples/desktop/desktop-display-menu",
+      "component": "components/desktop/bin/desktop-display-menu"
+    },
+    {
+      "path": "examples/desktop/desktop-system-menu",
+      "component": "components/desktop/bin/desktop-system-menu"
     },
     {
       "path": "examples/session/desktop-away",

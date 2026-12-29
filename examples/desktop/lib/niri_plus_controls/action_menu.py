@@ -1,4 +1,4 @@
-"""Selectable actions for one Network or Bluetooth target or pending request."""
+"""Selectable actions for a pinned target or pending request."""
 
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ FORGET_ACTIONS = frozenset({"forget-network", "forget-device"})
 
 # Opt in to shortcuts. New operations are visible with the arrows by default.
 QUICK_ACTIONS = frozenset({
-    "details", "back", "connect", "disconnect", "set-device-connection",
+    "volume-up", "volume-down", "mute",
+    "details", "back", "set-default", "connect", "disconnect", "set-device-connection",
     "set-wifi-radio", "rescan", "set-adapter-power", "start-discovery", "pair-device",
     "close-menu", "show-results", "stop-waiting", "cancel-pairing", "cancel-connection",
 })
@@ -23,6 +24,8 @@ QUICK_ACTIONS = frozenset({
 def _description(action: ActionSpec, target: TargetSnapshot | None, parent: str) -> str:
     if not action.enabled:
         return action.disabled_reason or "Unavailable"
+    if action.description:
+        return action.description
     state = target.state if target else {}
     if action.action_id == "connect":
         if action.kind == ActionKind.CONFIRM:
@@ -38,8 +41,13 @@ def _description(action: ActionSpec, target: TargetSnapshot | None, parent: str)
         return "Keep the saved profile"
     return {
         "back": f"Return to {parent}",
-        "details": "View address, adapter and status" if parent == "Bluetooth" else "View connection information",
+        "details": {"Bluetooth": "View address, adapter and status", "Network": "View connection information",
+                    "Saved networks": "View connection information"}.get(parent, "View current settings and status"),
         "disconnect": "End this connection",
+        "set-default": "Choose this device for new streams",
+        "volume-up": "Press Enter again to repeat · up to 100%",
+        "volume-down": "Press Enter again to repeat",
+        "mute": "Keep the current volume level",
         "set-wifi-radio": "Affects all managed Wi-Fi adapters",
         "rescan": "Look for nearby networks on this adapter",
         "set-adapter-power": "Change power for this Bluetooth adapter",
@@ -81,7 +89,7 @@ class ActionMenu:
         start = self.actions.index(current)
         for offset in range(1, len(self.actions) + 1):
             candidate = self.actions[(start + direction * offset) % len(self.actions)]
-            if candidate.enabled and candidate.action_id in QUICK_ACTIONS:
+            if candidate.enabled and (candidate.action_id in QUICK_ACTIONS or candidate.quick):
                 return candidate
         return current
 
@@ -101,6 +109,6 @@ class ActionMenu:
 
     def message(self, context: str, notice: str) -> str:
         keys = "<b>↑↓</b>  Move     <b>Enter</b>  Choose"
-        if sum(a.enabled and a.action_id in QUICK_ACTIONS for a in self.actions) > 1:
+        if sum(a.enabled and (a.action_id in QUICK_ACTIONS or a.quick) for a in self.actions) > 1:
             keys += "     <b>Tab</b>  Quick actions"
         return _message(keys + "     <b>Alt+R</b>  Refresh", context, notice)

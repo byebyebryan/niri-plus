@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import datetime as dt
 import io
 import uuid
-from typing import BinaryIO, Mapping, Sequence
+from typing import BinaryIO, Sequence
 
 from .model import (
     ActionKind,
@@ -159,8 +159,16 @@ class FixtureBackend(ControlsBackend):
                     details={"Direction": "Output", "Availability": "Unavailable", "Volume": "Unknown"},
                     filter_terms=("hdmi", "unavailable"),
                 ),
+                _Record(
+                    TargetRef("audio-stream", "pw:stream:player:81"),
+                    "Player · #81", "audio-stream",
+                    {"direction": "playback", "volume_percent": 60, "muted": False,
+                     "output": "pw:device:usb-speakers:71"},
+                    details={"Application": "Player", "Output": "USB speakers", "Volume": "60%", "Mute": "Unmuted"},
+                    filter_terms=("playback", "application", "stream"),
+                ),
             )
-        else:
+        elif utility == Utility.BLUETOOTH:
             records = (
                 _Record(
                     TargetRef("bluetooth-device", "bluez:/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF"),
@@ -192,6 +200,8 @@ class FixtureBackend(ControlsBackend):
                     filter_terms=("adapter", "power", "hci0"),
                 ),
             )
+        else:
+            raise ValueError("Use the dedicated fixture for this control")
         return {record.ref: record for record in records}
 
     def _ensure_open(self) -> None:
@@ -220,7 +230,8 @@ class FixtureBackend(ControlsBackend):
             volume_label = "Volume unknown" if volume is None else f"{volume}%"
             mute = "Muted" if state.get("muted") else "Unmuted"
             default = "Default " + direction.lower() if state.get("is_default") else direction
-            return f"{default} · {volume_label} · {mute}"
+            route = record.details.get("Output", default)
+            return f"{route} · {volume_label} · {mute}"
         if record.kind == "bluetooth-device":
             connection = "Connected" if state.get("connected") else "Disconnected"
             paired = "Paired" if state.get("paired") else "Not paired"
@@ -240,6 +251,8 @@ class FixtureBackend(ControlsBackend):
             return "Connected" if record.state.get("connected") else record.status
         if record.kind == "radio":
             return "Global Wi-Fi on" if record.state.get("powered") else "Global Wi-Fi off"
+        if record.kind == "audio-stream":
+            return "Playback"
         if record.kind.startswith("audio-"):
             direction = str(record.state["direction"]).title()
             default = f"Default {direction.lower()} · " if record.state.get("is_default") else f"{direction} · "
@@ -349,7 +362,14 @@ class FixtureBackend(ControlsBackend):
         if self.utility == Utility.AUDIO:
             direction = str(record.state.get("direction", "output"))
             actions = []
-            if not record.state.get("is_default"):
+            if record.kind == "audio-stream":
+                for ref, output in self._records.items():
+                    if (ref.kind == "audio-output" and ref.stable_id != record.state["output"]
+                            and output.availability == Availability.AVAILABLE):
+                        actions.append(ActionSpec("move-" + ref.stable_id, f"Move to {output.title}",
+                                                  ActionKind.OPERATION, {"output": ref.stable_id},
+                                                  description="Move only this stream · keep the default output", quick=True))
+            elif not record.state.get("is_default"):
                 actions.append(
                     ActionSpec(
                         "set-default",
@@ -429,6 +449,14 @@ class FixtureBackend(ControlsBackend):
                 "parameters": parameters,
             }
         )
+        if action.startswith("move-") and record.kind == "audio-stream":
+            if not any(a.action_id == action and a.parameters == parameters for a in self.actions(record.ref)):
+                return OperationResult(ResultKind.ERROR, "Review the current stream")
+            output = self._records[TargetRef("audio-output", parameters["output"])]
+            record.state["output"] = output.ref.stable_id
+            record.details["Output"] = output.title
+            self._bump(record)
+            return OperationResult(ResultKind.COMPLETE, "Playback moved", self._snapshot_target(record))
         if action in {"forget-network", "forget-device", "set-device-trust"}:
             current = next((a for a in self.actions(record.ref) if a.action_id == action and a.enabled), None)
             if not current or parameters != current.parameters or request.expected_revision != self._revision(record):
@@ -615,3 +643,99 @@ def prompt_secret_fixture(prompt: str, secret: bytes) -> tuple[OperationResult, 
         return result, backend
     provided = backend.provide_secret(result.pending, io.BytesIO(secret))
     return provided, backend
+
+
+class FixturePower:
+    """Inert provider for the production Power rows and operations."""
+
+    def __init__(self):
+        from .idle import Overrides
+        self.owner = ":test.power"
+        self.data = {"ActiveProfile": "balanced",
+                     "Profiles": [{"Profile": name} for name in ("power-saver", "balanced", "performance")]}
+        self.source = {"IsPresent": True, "State": 2, "Percentage": 76, "TimeToEmpty": 16320}
+        self.override = Overrides()
+        self.allowed = True
+        self.changes = []
+
+    def battery(self):
+        return self.source
+
+    def profiles(self):
+        from .power import PROVIDERS
+        return self.owner, PROVIDERS[0][0], self.data
+
+    def set_profile(self, owner, iface, profile):
+        self.changes.append(profile)
+        self.data["ActiveProfile"] = profile
+
+    def policy(self):
+        self.override.reconcile(self.allowed)
+        return self.owner, dict(**self.override.status(), source="battery", lid="open", allowed=self.allowed,
+                                monitor=600, lock=0, suspend=1800, closed=600)
+
+    def change(self, owner, revision, mode, seconds):
+        self.override.change(revision, mode, seconds, self.allowed)
+        self.changes.append((mode, seconds))
+
+
+class FixtureDisplay:
+    """One panel and two named layouts, with a controllable monotonic clock."""
+
+    def __init__(self):
+        import time
+        self.clock = time.monotonic
+        self.brightness = 45
+        self.scale = 1.25
+        self.mode = 0
+        self.profile = "Desk"
+        self.serial = "fixture-monitor"
+        self.changes = []
+
+    def panels(self):
+        from .display import Light
+        return [(Light("backlight", "Panel", "Panel", "panel"), (self.brightness, 100))]
+
+    def external(self, _):
+        return None
+
+    def adjust(self, light, delta):
+        self.brightness = min(100, max(1, self.brightness + delta * 5))
+        self.changes.append(("brightness", self.brightness))
+        return self.brightness
+
+    def layout(self):
+        from .layout import Layout
+        return Layout("fixture", {"eDP-1": {
+            "name": "eDP-1", "model": "Built-in display", "serial": self.serial,
+            "logical": {"scale": self.scale}, "current_mode": self.mode,
+            "modes": [{"width": 1920, "height": 1080, "refresh_rate": 60000},
+                      {"width": 1600, "height": 900, "refresh_rate": 60000}],
+        }}, {"current": self.profile, "names": ("Desk", "Reading"), "config": "fixture", "socket": "fixture"})
+
+    def preview(self, revision, kind, name, value):
+        from .layout import TRIAL_SECONDS
+        layout = self.layout()
+        assert layout.revision == revision
+        before = self.profile, self.scale, self.mode
+        self.changes.append((kind, value))
+        if kind == "profile":
+            self.profile = value
+        elif kind == "scale":
+            self.scale = float(value)
+        else:
+            self.mode = layout.options(kind, name).index(value)
+        end = self.clock() + TRIAL_SECONDS
+        peer = self
+
+        class Trial:
+            def remaining(self):
+                import math
+                return max(0, math.ceil(end - peer.clock()))
+
+            def finish(self, keep):
+                if keep and self.remaining():
+                    return "kept"
+                peer.profile, peer.scale, peer.mode = before
+                return "reverted"
+        return Trial()

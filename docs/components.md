@@ -119,6 +119,12 @@ Historical recordings retain their component tuple and identity source in
 [media provenance](../assets/provenance.json), with their capture date and
 component version beside the player.
 
+The **0.13.0 development version** adds [Power, Display and System](recipes/rofi-controls.md#daily-controls)
+and expands Audio to individual streams and Bluetooth headset profiles.
+Temporary holds also need the matching `desktop-power` helper. The new
+launchers share the direct-control package and existing Rofi appearance.
+The release catalog and numbered installation retain their published pins.
+
 [Components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0)
 add selectable
 [Wi-Fi and Bluetooth actions](recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)

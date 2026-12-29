@@ -69,6 +69,11 @@ and confirmed removal of saved networks and paired devices, install the controls
 from [components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0).
 The rest of the desktop can keep its existing versions.
 
+The [0.13.0 development controls](docs/recipes/rofi-controls.md#daily-controls)
+add Power, Display, individual playback routing, Bluetooth headset profiles
+and an optional searchable System directory. All pickers remain directly
+launchable from `Mod+D`.
+
 Native binding tests need the system
 Python with PyGObject/libnm/libsecret; environments without those bindings report
 explicit skips. Run the separate required native gate on an equipped machine:
@@ -77,11 +82,11 @@ explicit skips. Run the separate required native gate on an equipped machine:
 /usr/bin/python3 -B -m unittest discover -s tests -p 'test_controls_*.py' -v
 ```
 
-The owned native Rofi, NetworkManager, secret-agent, Audio and BlueZ checkers in
+The owned Rofi, NetworkManager, secret-agent, Audio, BlueZ and session checks in
 `scripts/check-controls-*` and `scripts/check-rofi-controls-native` qualify
 isolated clients/services. They are opt-in, have explicit prerequisites and
-do not use physical devices as fixtures. Their results and remaining hardware
-checks are recorded in the [implementation receipt](docs/planning/rofi-controls-implementation-receipt.md).
+do not use physical devices as fixtures. The [implementation receipt](docs/planning/rofi-controls-implementation-receipt.md)
+records the original qualification and its hardware limits.
 
 ## Repository layout
 

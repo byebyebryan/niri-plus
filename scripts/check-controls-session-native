@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Exercise the Power and Display controls on an owned nested Niri session.
+
+Real swayidle and Kanshi run on private sockets. Sensors, power profiles and
+sleep signals are simulated. The idle process cannot invoke desktop commands.
+"""
+
+from contextlib import ExitStack
+from pathlib import Path
+import argparse
+import json
+import os
+import runpy
+import subprocess
+import sys
+import tempfile
+import threading
+import uuid
+
+
+ROOT = Path(__file__).resolve().parents[1]
+NATIVE = runpy.run_path(str(ROOT / "scripts/check-controls-wayland-native"))
+
+
+def start(stack, env, *command, stdout=subprocess.DEVNULL):
+    child = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=stdout,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    stack.callback(NATIVE["stop_process"], child)
+    return child
+
+
+def private_profiles(stack, bus):
+    from gi.repository import Gio, GLib
+    from niri_plus_controls.power import PROVIDERS
+    iface, path = PROVIDERS[0]
+    xml = f"""<node><interface name="{iface}">
+        <property name="ActiveProfile" type="s" access="readwrite"/>
+        <property name="Profiles" type="aa{{sv}}" access="read"/>
+    </interface></node>"""
+    state = {"active": "balanced"}
+    profiles = [{"Profile": GLib.Variant("s", name)} for name in ("balanced", "power-saver")]
+
+    def read(_bus, _sender, _path, _iface, name):
+        if name == "Profiles":
+            return GLib.Variant("aa{sv}", profiles)
+        return GLib.Variant("s", state["active"])
+
+    def write(_bus, _sender, _path, _iface, name, value):
+        if name != "ActiveProfile" or value.unpack() not in {"balanced", "power-saver"}:
+            return False
+        state["active"] = value.unpack()
+        return True
+
+    node = Gio.DBusNodeInfo.new_for_xml(xml)
+    registration = bus.register_object(path, node.interfaces[0], None, read, write)
+    stack.callback(bus.unregister_object, registration)
+    for name in (iface, "org.freedesktop.login1", "org.freedesktop.UPower"):
+        result = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                               "RequestName", GLib.Variant("(su)", (name, 4)), None,
+                               Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+        if result.unpack()[0] != 1:
+            raise RuntimeError("Could not reserve a private service name")
+    loop = GLib.MainLoop()
+    thread = threading.Thread(target=loop.run, daemon=True)
+    thread.start()
+    stack.callback(thread.join, 2)
+    stack.callback(loop.quit)
+    return state
+
+
+def power_checks(stack, env, temp, desktop, check):
+    from gi.repository import Gio, GLib
+    from niri_plus_controls.controls import Unavailable
+    from niri_plus_controls.model import OperationRequest, ResultKind, TargetRef
+    from niri_plus_controls.power import PowerBackend, PowerBus
+    from niri_plus_controls.system import Status
+
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    checker = PowerBus()
+    try:
+        checker.policy()
+    except Unavailable:
+        check("No idle owner is activated on demand", True)
+    else:
+        raise RuntimeError("Unexpected preexisting idle service")
+    state = private_profiles(stack, bus)
+    power = PowerBackend(checker)
+    stack.callback(power.close)
+    target, actions = power.inspect_target(TargetRef("power-profile", "platform"))
+    check("Only advertised power profiles appear", [a.label for a in actions] == ["Power saver", "Balanced"])
+    action = actions[0]
+    result = power.execute(OperationRequest("private", uuid.uuid4().hex, target.ref, action.action_id,
+                                             target.revision, action.parameters))
+    check("Profile readback over a private bus", result.kind == ResultKind.COMPLETE and state["active"] == "power-saver")
+    directory = Path(env["XDG_CONFIG_HOME"]) / "desktop-session"
+    directory.mkdir()
+    (directory / "power.toml").write_text("""ac_monitor_timeout = 600
+battery_monitor_timeout = 600
+ac_lock_timeout = 420
+battery_lock_timeout = 420
+ac_suspend_timeout = 0
+battery_suspend_timeout = 1800
+battery_lid_closed_suspend_timeout = 600
+critical_percent = 10
+lock_before_suspend = true
+loginctl_lock = true
+""")
+    test_bin = temp / "timer-bin"
+    test_bin.mkdir()
+    (test_bin / "swayidle").symlink_to(NATIVE["need"]("swayidle"))
+    lid = temp / "lid"
+    lid.write_text("open")
+    # The real helper and its session service run unchanged. Isolate the two
+    # hardware observations, and give swayidle no path to systemctl or niri.
+    driver = """from importlib.machinery import SourceFileLoader
+from importlib.util import spec_from_loader, module_from_spec
+from pathlib import Path
+import sys
+loader = SourceFileLoader("private_power", sys.argv[1])
+module = module_from_spec(spec_from_loader(loader.name, loader))
+loader.exec_module(module)
+lid = Path(sys.argv[2])
+module.on_battery = lambda: True
+module.lid_state = lambda: lid.read_text()
+sys.argv = [module.__file__, "idle"]
+module.main()
+"""
+    helper = start(stack, dict(env, PATH=str(test_bin)), sys.executable, "-IB", "-c", driver,
+                   desktop / "bin/desktop-power", lid)
+
+    def observe(**values):
+        def match():
+            try:
+                _, policy = checker.policy()
+            except Unavailable:
+                return False
+            return policy if all(policy[key] == value for key, value in values.items()) else False
+        return NATIVE["wait_for"](match, timeout=7, message=f"Waiting for {values}", proc=helper)
+
+    def change(mode, seconds):
+        owner, policy = checker.policy()
+        checker.change(owner, policy["revision"], mode, seconds)
+        return observe(mode=mode)
+
+    def report_lid(closed):
+        lid.write_text("closed" if closed else "open")
+        bus.emit_signal(None, "/org/freedesktop/UPower", "org.freedesktop.DBus.Properties",
+                        "PropertiesChanged", GLib.Variant("(sa{sv}as)", ("org.freedesktop.UPower",
+                                                        {"LidClosed": GLib.Variant("b", closed)}, [])))
+
+    original = observe(mode="normal", suspend=1800)
+    check("Battery policy observed", original["source"] == "battery" and original["allowed"])
+    check("Temporary hold with lock policy preserved", change("awake", 900)["lock"] == 420)
+    owner, _ = checker.policy()
+    try:
+        checker.change(owner, original["revision"], "normal", 0)
+    except Unavailable:
+        check("Stale cancellation rejected", checker.policy()[1]["mode"] == "awake")
+    else:
+        raise RuntimeError("Stale cancellation unexpectedly accepted")
+    check("Screen override has no time limit when explicitly selected", change("screen", 0)["remaining"] is None)
+    check("System shows the active screen override", Status()("power") == "Keep screen on")
+    report_lid(True)
+    check("Simulated lid close restores shorter policy", not observe(lid="closed", mode="normal", suspend=600)["allowed"])
+    report_lid(False)
+    check("Reopen restores ordinary policy", observe(lid="open", suspend=1800)["allowed"])
+    change("screen", 900)
+    for preparing in (True, False):
+        bus.emit_signal(None, "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
+                        GLib.Variant("(b)", (preparing,)))
+        observe(mode="normal", allowed=not preparing)
+    check("Simulated manual sleep ends the override", checker.policy()[1]["mode"] == "normal")
+    change("awake", 1800)
+    check("Explicit cancellation restores normal policy", change("normal", 0)["suspend"] == 1800)
+
+
+def display_checks(stack, env, temp, check):
+    from niri_plus_controls.layout import Guard, Layout, LayoutError
+    from niri_plus_controls.system import Status
+    root = Path(env["XDG_CONFIG_HOME"]) / "kanshi"
+    root.mkdir()
+    (root / "config").write_text('profile standard {\n output winit scale 1.25\n}\n'
+                                 'profile large {\n output winit scale 1.5\n}\n')
+    daemon = start(stack, env, NATIVE["need"]("kanshi"))
+    NATIVE["wait_for"](lambda: Layout.read().profiles, timeout=5, proc=daemon, message="Private Kanshi profile")
+    before = Layout.read()
+    check("Nested output and named profile", before.active["winit"]["scale"] == "1.25"
+          and before.profiles["current"] == "standard" and Status()("display") == "1 active")
+    for keep, name in ((False, "large"), (True, "large"), (True, "standard")):
+        guard = Guard(Layout.read().revision, "profile", "kanshi", name)
+        check("Preview verified for " + name, Layout.read().profiles["current"] == name)
+        check("Explicit " + ("keep" if keep else "revert"), guard.finish(keep) == ("kept" if keep else "reverted"))
+    check("Kanshi restored the starting layout", Layout.read().revision == before.revision)
+    manual = Guard(before.revision, "scale", "winit", "1.75")
+    check("Keep an independent scale", manual.finish(True) == "kept")
+    adjusted = Layout.read()
+    profile = Guard(adjusted.revision, "profile", "kanshi", "large")
+    check("Reverting a profile also restores the kept manual scale",
+          profile.finish(False) == "reverted" and Layout.read().revision == adjusted.revision)
+    reset = Guard(adjusted.revision, "scale", "winit", "1.25")
+    check("Reset the owned scale", reset.finish(True) == "kept" and Layout.read().revision == before.revision)
+    for outcome in ("revert", "lost editor", "timeout"):
+        guard = Guard(before.revision, "scale", "winit", "1.5")
+        check("Temporary scale applied before " + outcome, Layout.read().active["winit"]["scale"] == "1.5")
+        if outcome == "lost editor":
+            guard.process.stdin.close()
+            guard.process.wait(timeout=5)
+            guard.process.stdout.close()
+        elif outcome == "timeout":
+            guard.process.wait(timeout=22)
+            check("A late Keep cannot approve an expired preview", guard.finish(True) == "reverted")
+        else:
+            check("Explicit scale revert", guard.finish(False) == "reverted")
+        check("Restored original output after " + outcome, Layout.read().revision == before.revision)
+    try:
+        Guard("stale", "scale", "winit", "2")
+    except LayoutError:
+        check("Stale display revision rejected before apply", Layout.read().revision == before.revision)
+    else:
+        raise RuntimeError("Stale display revision unexpectedly accepted")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--desktop-dir", type=Path, default=ROOT / "components/desktop")
+    parser.add_argument("--output", type=Path, help="New receipt file")
+    args = parser.parse_args()
+    desktop = args.desktop_dir.resolve(strict=True)
+    sys.path.insert(0, str(desktop / "lib"))
+    checks = []
+
+    def check(label, passed):
+        if not passed:
+            raise AssertionError(label)
+        checks.append(label)
+        print("PASS", label, flush=True)
+
+    with ExitStack() as stack:
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="npc-owned-")))
+        env = NATIVE["private_env"](root)
+        x = NATIVE["start_xvfb"](env, root)
+        stack.callback(NATIVE["stop_process"], x)
+        niri, wayland, ipc, _ = NATIVE["start_niri"](env, root)
+        stack.callback(NATIVE["stop_process"], niri)
+        daemon = start(stack, env, NATIVE["need"]("dbus-daemon"), "--session", "--nofork",
+                       "--print-address=1", stdout=subprocess.PIPE)
+        address = daemon.stdout.readline().decode().strip()
+        if not address.startswith("unix:"):
+            raise RuntimeError("No private D-Bus address")
+        env.update(WAYLAND_DISPLAY=wayland.name, NIRI_SOCKET=str(ipc), DBUS_SYSTEM_BUS_ADDRESS=address,
+                   DBUS_SESSION_BUS_ADDRESS=address)
+        os.environ.clear()
+        os.environ.update(env)
+        power_checks(stack, env, root, desktop, check)
+        display_checks(stack, env, root, check)
+    if args.output:
+        with args.output.open("x") as receipt:
+            json.dump({"scope": "Owned winit, Kanshi, swayidle and D-Bus. Simulated lid, power and sleep events.",
+                       "desktop": str(desktop), "checks": checks}, receipt, indent=2)
+            receipt.write("\n")
+
+
+if __name__ == "__main__":
+    main()

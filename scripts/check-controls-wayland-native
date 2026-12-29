@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import signal
 import subprocess
@@ -592,6 +593,115 @@ def audio_flow(desktop: Path, temp: Path, output_dir: Path, base_env: dict[str, 
     return {"inline_volume_updates": observed, "mute_intent": "desired_muted=true", "page_after_mute": "adjust"}
 
 
+def keyboard_handoff(desktop, temp, base_env, theme, appearance, wayland_name, owned, owned_records, owned_roles, keys):
+    """Keep one keyboard map across the change of Wayland clients.
+
+    Repeated wtype invocations can deliver virtual key 1 to a fresh client
+    using the default keymap, where the same code means Escape.
+    """
+    proc, trace, stderr, _, env = start_menu(desktop, "system", temp, base_env, theme, appearance,
+                                             wayland_name, owned, owned_records, owned_roles)
+
+    def enter(page, *, restart=False):
+        before = callback_count(trace)
+        keys.tap("Return")
+        return wait_callback(trace, after=before, proc=proc, predicate=lambda item: (
+            item["state"]["utility"] == "display" and item["state"]["page"] == page
+            and (not restart or item["retv"] == 0)))
+
+    try:
+        time.sleep(0.2)
+        keys.type_text("brightness")
+        enter("list", restart=True)
+        verify_wayland_rofi(proc, wayland_name)
+        time.sleep(0.25)
+        if enter("target")["state"]["target"]["kind"] != "backlight":
+            raise RuntimeError("First Enter in Display did not open panel brightness")
+        keys.tap("Down")
+        for level in ("50%", "55%"):
+            if level not in enter("target")["state"]["notice"]:
+                raise RuntimeError(f"Repeated Enter did not adjust fixture brightness to {level}")
+    finally:
+        if proc.poll() is None:
+            keys.tap("Escape")
+        finish_menu(proc, trace, stderr, env, escaped=False)
+    return {"path": "System to Display to panel", "fixture_brightness": [50, 55]}
+
+
+def system_flow(desktop, temp, output_dir, base_env, theme, appearance, wayland_name, owned, owned_records, owned_roles):
+    """Exercise the new menus at 640 logical pixels high with inert targets."""
+    def visible(label, text):
+        # The script callback can arrive one compositor frame before Rofi
+        # repaints. Save only a capture of the requested view.
+        for _ in range(3):
+            if text in screenshot_ocr(capture(env, output_dir, label)):
+                return
+        raise RuntimeError(f"{label} did not visibly render {text!r}")
+
+    def select(page, utility, *, restart=False):
+        before = callback_count(trace)
+        wtype(env, "-k", "Return")
+        result = wait_callback(trace, after=before, predicate=lambda item: (
+            item["state"]["page"] == page and item["state"]["utility"] == utility
+            and (not restart or item["retv"] == 0)), proc=proc)
+        if restart:
+            verify_wayland_rofi(proc, wayland_name)
+            time.sleep(0.15)
+        return result
+
+    proc, trace, stderr, _, env = start_menu(desktop, "system", temp, base_env, theme, appearance,
+                                             wayland_name, owned, owned_records, owned_roles)
+    try:
+        initial = latest_callback(trace)
+        visible("system-directory", "microphones")
+        wtype(env, "brightness")
+        opened = select("list", "display", restart=True)
+        if opened["state"]["invocation_id"] == initial["state"]["invocation_id"]:
+            raise RuntimeError("The direct Display picker reused System state")
+        wtype(env, "scale")
+        leaf = select("target", "display")
+        if leaf["state"]["target"]["kind"] != "display":
+            raise RuntimeError("Scale search did not open the selected output")
+        visible("display-settings", "preview")
+        wtype(env, "-k", "Down")
+        pending = select("pending", "display", restart=True)
+        if pending["state"]["action_id"] != "revert-display" or "Scale 100%" not in pending["frame"]:
+            raise RuntimeError("Display preview did not default to reverting the selected scale")
+        visible("display-preview", "keep change")
+        wtype(env, "-k", "Down")
+        kept = select("target", "display", restart=True)
+        if "Display change kept" not in kept["frame"] or "Scale 100%" not in kept["frame"]:
+            raise RuntimeError("Explicit Keep did not retain the fixture scale")
+        wtype(env, "-k", "Down")
+        select("pending", "display", restart=True)
+        before = callback_count(trace)
+        restored = wait_callback(trace, after=before, proc=proc, timeout=23, predicate=lambda item: (
+            item["retv"] == 0 and item["state"]["page"] == "target" and "restored" in item["frame"]))
+        if "Scale 100%" not in restored["frame"]:
+            raise RuntimeError("An unattended preview did not return to the last kept scale")
+        time.sleep(0.15)
+    finally:
+        finish_menu(proc, trace, stderr, env)
+
+    proc, trace, stderr, _, env = start_menu(desktop, "power", temp, base_env, theme, appearance,
+                                             wayland_name, owned, owned_records, owned_roles)
+    try:
+        wtype(env, "keep screen")
+        select("target", "power")
+        for _ in range(5):
+            wtype(env, "-k", "Down")
+        confirm = select("confirm", "power")
+        if confirm["state"]["pending_action"] != "hold-0":
+            raise RuntimeError("Power did not reach the indefinite screen hold")
+        visible("power-review", "without changing")
+        cancelled = select("target", "power")
+        if cancelled["selected"].get("decision") != "cancel" or "Resume normal idle policy" in cancelled["frame"]:
+            raise RuntimeError("Power confirmation did not cancel by default")
+    finally:
+        finish_menu(proc, trace, stderr, env)
+    return {"system_open": "display", "scale_preview": "kept then timed out", "indefinite_hold": "cancelled"}
+
+
 def filter_and_long_label_flow(desktop: Path, temp: Path, output_dir: Path, base_env: dict[str, str], theme: Path, appearance: Path, wayland_name: str,
                                owned: list[subprocess.Popen], owned_records: list[dict], owned_roles: dict[int, str]) -> dict:
     proc, trace, stderr, _stderr_path, env = start_menu(desktop, "network", temp, base_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
@@ -751,12 +861,23 @@ def main() -> int:
             raise RuntimeError("private client environment retained an inherited host socket variable")
         capture(client_env, output_dir, "nested-niri-empty")
         dimensions = screenshot_dimensions(output_dir / "nested-niri-empty.png")
-        audio = audio_flow(desktop, temp_path, output_dir, client_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
         # Exercise focused-output sizing with only the owned Niri IPC socket.
         # The other flows continue to exercise the no-socket theme fallback.
         if ipc_socket.parent != Path(base_env["XDG_RUNTIME_DIR"]) or not ipc_socket.is_socket():
             raise RuntimeError("expected the owned Niri socket in the private runtime directory")
         network_env = dict(client_env, NIRI_SOCKET=str(ipc_socket))
+        # Send keys only to the private outer Xvfb. Rofi still uses Wayland.
+        xtest = runpy.run_path(str(ROOT / "scripts/check-rofi-controls-native"))["XTest"]
+        keys = xtest(base_env["DISPLAY"])
+        try:
+            keys.focus_compositor(dimensions)
+            handoff = keyboard_handoff(desktop, temp_path, network_env, theme, appearance, wayland_name,
+                                       owned, owned_records, owned_roles, keys)
+        finally:
+            keys.close()
+        audio = audio_flow(desktop, temp_path, output_dir, client_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
+        system = system_flow(desktop, temp_path, output_dir, network_env, theme, appearance, wayland_name,
+                             owned, owned_records, owned_roles)
         long_label = filter_and_long_label_flow(desktop, temp_path, output_dir, network_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
         password = password_escape_flow(desktop, temp_path, output_dir, client_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
         summary = {
@@ -767,7 +888,7 @@ def main() -> int:
             "rofi": {"version": rofi_version, "binary": str(ROFI), "sha256": sha256(ROFI), "backend": "GDK_BACKEND=wayland; no DISPLAY in Rofi process environment"},
             "output": {"name": "winit", "scale": 1.25, "ipc": outputs, "capture_px": list(dimensions)},
             "isolation": {"xvfb_display": base_env["DISPLAY"], "wayland_socket": str(wayland_socket), "ipc_socket": str(ipc_socket), "private_xdg_runtime": base_env["XDG_RUNTIME_DIR"], "private_unreachable_dbus": True, "software_gl": True, "host_native_pids_unchanged": True, "host_native_pids": proof_baseline},
-            "checks": {"audio": audio, "filter_cursor_action_cycle_and_long_label": long_label, "masked_prompt_escape": password, "rofi_children_cleaned": True},
+            "checks": {"audio": audio, "system": system, "keyboard_handoff": handoff, "filter_cursor_action_cycle_and_long_label": long_label, "masked_prompt_escape": password, "rofi_children_cleaned": True},
             "owned_processes": owned_records,
             "screenshots": sorted(path.name for path in output_dir.glob("*.png")),
             "cleanup": "only exact owned Popen process groups were stopped; temporary HOME/XDG tree removed",
@@ -817,7 +938,7 @@ def main() -> int:
     print(f"Niri: {niri_version} ({sha256(NIRI)})")
     print(f"Rofi: {rofi_version} ({sha256(ROFI)})")
     print(f"Artifacts: {output_dir}")
-    print("PASS: private nested Wayland consumer, scale 1.25, stateful Audio, filtering/action keys, CJK long label, prompt Escape and cleanup")
+    print("PASS: private nested Wayland consumer, scale 1.25, Audio, System, Display, Power, filtering/action keys, CJK long label, prompt Escape and cleanup")
     print("Physical desktop acceptance remains deferred.")
     return 0
 

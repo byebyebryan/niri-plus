@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=System
+Comment=Open desktop controls and session actions
+Exec=desktop-system-menu
+TryExec=desktop-system-menu
+Icon=preferences-system
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=settings;controls;devices;network;audio;bluetooth;display;power;session;

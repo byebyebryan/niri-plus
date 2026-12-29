@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import uuid
+from unittest.mock import patch
 
 
 def main():
@@ -25,19 +26,21 @@ def main():
     args = parser.parse_args()
     sys.path.insert(0, str(args.lib_dir.resolve()))
     from niri_plus_controls.audio import AudioBackend
+    from niri_plus_controls.system import Status
     from niri_plus_controls.model import OperationRequest, ResultKind, Utility
 
-    for binary in ("pipewire", "pipewire-pulse", "pactl", "wireplumber"):
+    for binary in ("pipewire", "pipewire-pulse", "pactl", "pacat", "wireplumber"):
         if not shutil.which(binary):
             raise SystemExit(f"Missing isolated proof prerequisite: {binary}")
     checks = []
     with tempfile.TemporaryDirectory(prefix="niri-plus-audio-native-") as temporary:
         root = Path(temporary)
         root.chmod(0o700)
+        (root / "pulse").mkdir(mode=0o700)
         env = {
             "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(root / "home"),
             "XDG_RUNTIME_DIR": str(root), "PIPEWIRE_RUNTIME_DIR": str(root),
-            "PIPEWIRE_REMOTE": "controls-private", "PULSE_SERVER": "unix:" + str(root / "pulse.sock"),
+            "PIPEWIRE_REMOTE": "controls-private", "PULSE_SERVER": "unix:" + str(root / "pulse/native"),
             "XDG_CONFIG_HOME": str(root / "config"), "XDG_DATA_HOME": str(root / "data"),
             "XDG_STATE_HOME": str(root / "state"), "XDG_CACHE_HOME": str(root / "cache"),
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + str(root / "no-session-bus"),
@@ -73,7 +76,8 @@ context.modules = [
  { name = libpipewire-module-protocol-native }
  { name = libpipewire-module-client-node }
  { name = libpipewire-module-metadata }
- { name = libpipewire-module-protocol-pulse args = { server.address = [ "unix:""" + str(root / "pulse.sock") + """" ] } }
+ { name = libpipewire-module-adapter }
+ { name = libpipewire-module-protocol-pulse args = { server.address = [ "unix:""" + str(root / "pulse/native") + """" ] } }
 ]
 """)
         processes, logs = [], []
@@ -138,6 +142,12 @@ context.modules = [
             assert_check("Virtual output default is observed", output.active)
             assert_check("Virtual input default is observed: " + str(pactl("info").get("default_source_name")), mic.active)
             pactl("set-sink-volume", "controls_output_a", "32768", "16384")
+            with patch.dict(os.environ, env, clear=True):
+                status = Status()
+                assert_check("System reads default output volume on the owned socket", status("audio") == "50%")
+                pactl("set-sink-mute", "controls_output_a", "1")
+                assert_check("System distinguishes a muted default output", status("audio") == "Muted")
+                pactl("set-sink-mute", "controls_output_a", "0")
             for expected in (55, 60, 65):
                 execute(output, "volume-up")
                 assert_check("Repeated +5 observes fresh volume " + str(expected), backend.target(output.ref).state["volume_percent"] == expected)
@@ -157,6 +167,37 @@ context.modules = [
             assert_check("Existing amplified volume steps down gradually", backend.target(output.ref).state["volume_percent"] == 145)
             execute(output, "volume-up")
             assert_check("Up never increases existing volume above 100", backend.target(output.ref).state["volume_percent"] == 145)
+            # Send silence to a private virtual sink. Duplicate names exercise
+            # individual stream identity independently of the default device.
+            for _ in range(2):
+                processes.append(subprocess.Popen(
+                    ["pacat", "--playback", "--device=controls_output_a", "--client-name=Fixture player",
+                     "--stream-name=Private media title", "--raw", "/dev/zero"],
+                    env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                ))
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                streams = [t for t in backend.snapshot().targets if t.ref.kind == "audio-stream"]
+                if len(streams) == 2:
+                    break
+                time.sleep(0.05)
+            assert_check("Two matching playback clients", len(streams) == 2 and streams[0].title != streams[1].title)
+            stream, sibling = streams
+            assert_check("Media titles stay out of the inventory", "Private media title" not in repr(streams))
+            execute(stream, "volume-down")
+            execute(stream, "mute")
+            stream = backend.target(stream.ref)
+            assert_check("Playback adjusts independently", stream.state["volume_percent"] == 95 and stream.state["muted"])
+            destination = find("controls_output_b", "output")
+            moved = execute(stream, "move-" + destination.ref.stable_id)
+            assert_check("Playing stream moved", moved.target.state["output"] == destination.ref.stable_id)
+            assert_check("Sibling kept its route", backend.target(sibling.ref).state["output"] == output.ref.stable_id)
+            assert_check("Sibling volume and mute unchanged", backend.target(sibling.ref).state == sibling.state)
+            assert_check("Move kept defaults", find("controls_output_b", "output").active and find("controls_input_b", "input").active)
+            for process in processes[-2:]:
+                process.terminate()
+                process.wait(timeout=3)
+            assert_check("Closed stream unavailable", backend.target(stream.ref) is None)
             pactl("unload-module", str(modules[0]))
             pactl("load-module", "module-null-sink", "sink_name=controls_output_a")
             stale = backend.execute(OperationRequest("audio-private-native", uuid.uuid4().hex, output.ref,

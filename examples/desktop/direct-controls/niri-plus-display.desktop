@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Display
+Comment=Adjust brightness and switch display profiles
+Exec=desktop-display-menu
+TryExec=desktop-display-menu
+Icon=video-display
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=screen;brightness;monitors;outputs;scale;docking;kanshi;

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from typing import Callable
@@ -18,6 +19,7 @@ from .model import (
 
 
 NORMAL_VOLUME = 65536
+HEADSET_PROFILE = re.compile(r"(?:a2dp[-_]sink|(?:headset|handsfree)[-_]head[-_]unit)(?:[-_][A-Za-z0-9_.-]+)?")
 
 
 class AudioError(RuntimeError):
@@ -31,10 +33,115 @@ class _Node:
     direction: str
     values: tuple[int, ...]
     muted: bool | None
+    index: int
+    choices: tuple[ActionSpec, ...] = ()
 
 
 def _digest(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def _channels(record):
+    volume = record.get("volume")
+    if not isinstance(volume, dict) or len(volume) > 32:
+        return ()
+    values = []
+    for channel in volume.values():
+        value = channel.get("value") if isinstance(channel, dict) else None
+        if type(value) is not int or not 0 <= value <= 2**31 - 1:
+            return ()
+        values.append(value)
+    return tuple(values)
+
+
+def _playback(epoch, records, outputs):
+    # Keep media titles, file names and browser URLs out of menu metadata.
+    for record in records[:128]:
+        if not isinstance(record, dict) or type(record.get("index")) is not int or record["index"] < 0:
+            continue
+        index = record["index"]
+        props = record.get("properties")
+        if not isinstance(props, dict):
+            continue
+        serial, client = props.get("object.serial"), record.get("client")
+        if serial is None and (type(client) is not int or client < 0):
+            continue
+        app = str(props.get("application.name") or props.get("application.process.binary") or "Application")
+        app = app.replace("\0", "")[:100] or "Application"
+        ref = TargetRef("audio-stream", _digest([epoch, "stream", index, serial, client, app,
+                                                props.get("application.process.id"), props.get("application.id")]))
+        sink = outputs.get(record.get("sink")) if type(record.get("sink")) is int else None
+        route = sink.target.title[:96] if sink else "Output unknown"
+        values = _channels(record)
+        volume = round(max(values) * 100 / NORMAL_VOLUME) if values else None
+        level = f"{volume}%" if volume is not None else "Volume unknown"
+        muted = record.get("mute") if type(record.get("mute")) is bool else None
+        state = {"direction": "playback", "volume_percent": volume, "muted": muted,
+                 "output": sink.target.ref.stable_id if sink else None}
+        status = "Paused" if record.get("corked") else "Playback"
+        summary = f"{route} · {level}"
+        if muted is not None:
+            summary += " · " + ("Muted" if muted else "Unmuted")
+        facts = (DetailFact("Application", app), DetailFact("Stream", str(index)),
+                 DetailFact("Output", route), DetailFact("Volume", level),
+                 DetailFact("Mute", "Unknown" if muted is None else "On" if muted else "Off"))
+        target = TargetSnapshot(ref, f"{app} · #{index}", summary, Availability.AVAILABLE,
+                                _digest([ref.to_json(), state, values]), status=status, facts=facts, state=state,
+                                filter_terms=("playback", "application", "stream", route))
+        choices = []
+        for other in outputs.values():
+            if not sink or other is sink or other.target.availability != Availability.AVAILABLE:
+                continue
+            output = other.target.ref.stable_id
+            choices.append(ActionSpec("move-" + output, f"Move to {other.target.title[:100]} · #{other.index}",
+                                      ActionKind.OPERATION, {"output": output, "from": sink.target.ref.stable_id},
+                                      description="Move only this stream · keep the default output", quick=True))
+        yield _Node(target, str(index), "playback", values, muted, index, tuple(choices))
+
+
+def _headsets(epoch, cards):
+    # Advertise only positive, server-reported headset playback/call profiles.
+    for card in cards[:64]:
+        if not isinstance(card, dict):
+            continue
+        props, profiles = card.get("properties"), card.get("profiles")
+        index, name, active = card.get("index"), card.get("name"), card.get("active_profile")
+        if isinstance(active, dict):
+            active = active.get("name")
+        if (not isinstance(props, dict) or not isinstance(profiles, dict) or type(index) is not int or index < 0
+                or not isinstance(name, str) or not name.startswith("bluez_card.") or "\0" in name
+                or not isinstance(active, str) or not active or active == "off"):
+            continue
+        ref = TargetRef("audio-card", _digest([epoch, "card", name, index, props.get("object.serial")]))
+        title = str(props.get("device.description") or props.get("device.nick") or "Bluetooth audio")
+        title = title.replace("\0", "")[:84] or "Bluetooth audio"
+        choices = []
+        current = active[:128]
+        for profile, info in profiles.items():
+            if not isinstance(info, dict) or not isinstance(profile, str):
+                continue
+            label = str(info.get("description") or profile).replace("\0", "")[:128]
+            if profile == active:
+                current = label or current
+                continue
+            if (info.get("available") not in (True, "yes", "available") or not label
+                    or not HEADSET_PROFILE.fullmatch(profile) or len(profile) > 128):
+                continue
+            choices.append(ActionSpec(
+                "card-profile-" + _digest(profile), label, ActionKind.CONFIRM, {"profile": profile},
+                f"Switch {title} to {label}? Playback or microphone use may be interrupted.",
+                description=profile,
+            ))
+        # A profile switch can remove every alternative. Keep the current
+        # headset visible so that the selected change can still be verified.
+        if not choices and not HEADSET_PROFILE.fullmatch(active):
+            continue
+        revision = _digest([ref.to_json(), active, [a.action_id for a in choices]])
+        target = TargetSnapshot(ref, f"{title} · #{index}", current, Availability.AVAILABLE, revision,
+                                status="Headset profile", filter_terms=("headphones", "call", "bluetooth", "music"),
+                                state={"direction": "profile", "profile": active[:128]},
+                                facts=(DetailFact("Card", title), DetailFact("Profile", current)))
+        yield _Node(target, name, "profile", (), None, index, tuple(choices))
 
 
 class AudioBackend:
@@ -77,6 +184,13 @@ class AudioBackend:
         epoch = self._epoch(info)
         sinks = self._call("list", "sinks", read_json=True)
         sources = self._call("list", "sources", read_json=True)
+        extras = {}
+        for kind in ("sink-inputs", "cards"):
+            try:
+                rows = self._call("list", kind, read_json=True)
+                extras[kind] = rows if isinstance(rows, list) else []
+            except AudioError:
+                extras[kind] = []
         if epoch != self._epoch(self._call("info", read_json=True)):
             raise AudioError("Audio server changed during refresh; retry against the new server")
         nodes: dict[TargetRef, _Node] = {}
@@ -103,13 +217,7 @@ class AudioBackend:
                 port = next((p for p in (record.get("ports") or []) if isinstance(p, dict) and p.get("name") == active_port), {})
                 unavailable = port.get("availability") in {"no", "not available", "unavailable"}
                 availability = Availability.UNAVAILABLE if unavailable else Availability.AVAILABLE
-                raw_volume = record.get("volume")
-                values = tuple(
-                    channel["value"] for channel in raw_volume.values()
-                    if isinstance(channel, dict) and type(channel.get("value")) is int and channel["value"] >= 0
-                ) if isinstance(raw_volume, dict) else ()
-                if isinstance(raw_volume, dict) and len(values) != len(raw_volume):
-                    values = ()
+                values = _channels(record)
                 volume = round(max(values) / NORMAL_VOLUME * 100) if values else None
                 muted = record.get("mute") if type(record.get("mute")) is bool else None
                 is_default = name == info.get(default_key)
@@ -136,15 +244,21 @@ class AudioBackend:
                     active=is_default, filter_terms=(name[:512], direction, mute_label),
                     facts=facts, state=state,
                 )
-                nodes[ref] = _Node(target, name, direction, values, muted)
+                nodes[ref] = _Node(target, name, direction, values, muted, index)
+        outputs = {node.index: node for node in nodes.values() if node.direction == "output"}
+        for group in (_playback(epoch, extras["sink-inputs"], outputs), _headsets(epoch, extras["cards"])):
+            for node in group:
+                nodes[node.target.ref] = node
         self._nodes = nodes
-        ordered = sorted(nodes.values(), key=lambda n: (n.direction != "output", not n.target.active, n.target.title.casefold(), n.name))
+        order = {"output": 0, "input": 1, "playback": 2, "profile": 3}
+        ordered = sorted(nodes.values(), key=lambda n: (order[n.direction], not n.target.active,
+                                                        n.target.title.casefold(), n.name))
         default_output = next((n.target.title for n in ordered if n.direction == "output" and n.target.active), "Unknown")
         default_input = next((n.target.title for n in ordered if n.direction == "input" and n.target.active), "Unknown")
         return InventorySnapshot(
             Utility.AUDIO, _digest([n.target.revision for n in ordered]),
             datetime.now(timezone.utc).isoformat(), tuple(n.target for n in ordered),
-            notice=f"Default output: {default_output} · input: {default_input}. Defaults do not move existing streams.",
+            notice=f"Default output: {default_output[:88]} · input: {default_input[:88]}. Defaults do not move existing streams.",
         )
 
     def snapshot(self, utility: Utility = Utility.AUDIO) -> InventorySnapshot:
@@ -184,8 +298,10 @@ class AudioBackend:
             return None, ()
         if node.target.availability == Availability.UNAVAILABLE:
             return node.target, ()
-        actions = []
-        if not node.target.active:
+        if node.direction == "profile":
+            return node.target, node.choices
+        actions = list(node.choices)
+        if node.direction in ("output", "input") and not node.target.active:
             actions.append(ActionSpec("set-default", "Set default", ActionKind.OPERATION, {"direction": node.direction}))
         for action_id, label in (("volume-up", "Volume +5%"), ("volume-down", "Volume −5%")):
             actions.append(ActionSpec(action_id, label, ActionKind.OPERATION, {"direction": node.direction},
@@ -196,7 +312,7 @@ class AudioBackend:
         return node.target, tuple(actions)
 
     def execute(self, request: OperationRequest) -> OperationResult:
-        signature = _digest([request.invocation_id, request.target.to_json(), request.action_id, dict(request.parameters)])
+        signature = _digest([request.invocation_id, request.target.to_json(), request.action_id, request.expected_revision, dict(request.parameters)])
         previous = self._results.get(request.request_id)
         if previous:
             return previous[1] if previous[0] == signature else OperationResult(ResultKind.ERROR, "Request identity was reused for another operation")
@@ -206,8 +322,20 @@ class AudioBackend:
                 raise AudioError("Audio device is unavailable; no setting was changed")
             if request.parameters.get("direction", node.direction) != node.direction:
                 raise AudioError("Audio direction changed; select the current device")
-            command_part = "sink" if node.direction == "output" else "source"
-            if request.action_id == "set-default":
+            command_part = {"output": "sink", "input": "source", "playback": "sink-input"}.get(node.direction)
+            choice = next((a for a in node.choices if a.action_id == request.action_id and
+                           a.parameters == request.parameters), None)
+            if choice:
+                if node.target.revision != request.expected_revision:
+                    raise AudioError("Audio routing changed. Review the current stream or profile.")
+                if node.direction == "playback":
+                    output = self._nodes[TargetRef("audio-output", choice.parameters["output"])]
+                    self._call("move-sink-input", node.name, output.name)
+                else:
+                    self._call("set-card-profile", node.name, choice.parameters["profile"])
+            elif not command_part:
+                raise AudioError("The selected headset profile is unavailable.")
+            elif request.action_id == "set-default" and node.direction in ("output", "input"):
                 self._call("set-default-" + command_part, node.name)
             elif request.action_id in {"volume-up", "volume-down"}:
                 if not node.values:
@@ -229,6 +357,10 @@ class AudioBackend:
             else:
                 raise AudioError("Unsupported audio action")
             observed = self._node(request.target).target
+            if choice:
+                key = "output" if node.direction == "playback" else "profile"
+                if observed.state.get(key) != choice.parameters[key]:
+                    raise AudioError("Could not verify the audio change. Refresh before retrying.")
             result = OperationResult(ResultKind.COMPLETE, observed.summary, target=observed)
         except (AudioError, ValueError) as error:
             result = OperationResult(ResultKind.ERROR, str(error))

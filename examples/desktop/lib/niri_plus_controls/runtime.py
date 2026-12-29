@@ -244,6 +244,22 @@ class AlreadyRunning(RuntimeError):
 
 
 def _make_backend(utility: Utility, *, fixture: bool) -> ControlsBackend:
+    if utility == Utility.SYSTEM:
+        from .system import SystemBackend
+        return SystemBackend(fixture=fixture)
+    if utility == Utility.DISPLAY:
+        from .display import DisplayBackend
+        if fixture:
+            from .fixture import FixtureDisplay
+            peer = FixtureDisplay()
+            return DisplayBackend(peer.layout, peer.preview, peer)
+        return DisplayBackend()
+    if utility == Utility.POWER:
+        from .power import PowerBackend
+        if fixture:
+            from .fixture import FixturePower
+            return PowerBackend(FixturePower())
+        return PowerBackend()
     if fixture:
         from .fixture import FixtureBackend
 
@@ -258,6 +274,8 @@ def _make_backend(utility: Utility, *, fixture: bool) -> ControlsBackend:
         except ImportError as error:
             raise RuntimeError("Network controls backend is not staged") from error
         return NetworkBackend()
+    if utility != Utility.BLUETOOTH:
+        raise ValueError("Unknown controls utility")
     try:
         from .bluetooth import BluetoothBackend  # type: ignore[import-not-found]
     except ImportError as error:
@@ -455,8 +473,8 @@ def _run_controller(
         Utility.NETWORK: ["nm-connection-editor"],
         Utility.AUDIO: ["pavucontrol"],
         Utility.BLUETOOTH: ["kitty", "--", "bluetoothctl"],
-    }[utility]
-    advanced_available = not fixture and all(shutil.which(item) for item in (
+    }.get(utility)
+    advanced_available = not fixture and advanced_command is not None and all(shutil.which(item) for item in (
         ("kitty", "bluetoothctl") if utility == Utility.BLUETOOTH else (advanced_command[0],)))
     app = ControlsApp(
         utility,
@@ -468,7 +486,7 @@ def _run_controller(
     )
     server = _ControllerServer(str(lease.socket_path), _CallbackHandler, app=app, broker=broker, trace=proof_trace)
     os.chmod(lease.socket_path, 0o600)
-    server_thread = threading.Thread(target=server.serve_forever, name="controls-callback-server", daemon=True)
+    server_thread = threading.Thread(target=server.serve_forever, args=(0.05,), name="controls-callback-server", daemon=True)
     server_thread.start()
     base_env = os.environ.copy()
     env = dict(base_env)
@@ -476,8 +494,10 @@ def _run_controller(
     dispatcher = str(_dispatcher_path())
     sizing = (f"listview {{ lines: {_output_rows(base_env)}; scrollbar: true; }} "
               "scrollbar { handle-width: 4px; handle-color: @dms-outline; }")
-    if utility == Utility.NETWORK:
-        sizing += ' entry { placeholder: "Search networks and adapters"; }'
+    placeholder = {Utility.NETWORK: "Search networks and adapters", Utility.POWER: "Search power settings",
+                   Utility.DISPLAY: "Search displays and profiles", Utility.SYSTEM: "Find a control"}.get(utility)
+    if placeholder:
+        sizing += f' entry {{ placeholder: "{placeholder}"; }}'
     command = [
         rofi,
         "-show", "controls",
@@ -497,7 +517,7 @@ def _run_controller(
         "-theme", str(theme),
         "-theme-str", sizing,
     ]
-    if utility in {Utility.NETWORK, Utility.BLUETOOTH}:
+    if utility != Utility.AUDIO:
         # Fixed inventory order plus fuzzy metadata can put unrelated devices
         # ahead of an exact name. Leave Apps and the other pickers alone.
         command.extend(("-matching", "normal"))
@@ -580,7 +600,6 @@ def _run_controller(
                 process = None
             except subprocess.TimeoutExpired:
                 continue
-        return 0
     finally:
         if process is not None:
             _stop_process_group(process)
@@ -591,11 +610,24 @@ def _run_controller(
         if proof_trace is not None:
             _append_json(proof_trace, {"event": "finalize", "backend_events": list(getattr(backend, "events", ()))})
         lease.close()
-        if app.launch_advanced and advanced_available:
-            # Only the explicitly accepted native handoff outlives this menu.
-            # It receives no callback socket/state or credential environment.
-            subprocess.Popen(advanced_command, env=base_env, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    # Release the directory's grab, callback socket and lease first. Direct
+    # pickers get a new invocation and preserve all isolated fixture flags.
+    if utility == Utility.SYSTEM and app.launch_control:
+        from .system import PICKERS, external_command
+        if app.launch_control in PICKERS:
+            return _run_controller(Utility(app.launch_control), fixture=fixture, no_config=no_config,
+                                   appearance_path=appearance_path, theme=theme, proof_trace=proof_trace, rofi=rofi)
+        if not fixture:
+            command = external_command(app.launch_control)
+            if not command:
+                raise RuntimeError("Selected control unavailable")
+            subprocess.Popen(command, env=base_env, stdin=subprocess.DEVNULL, start_new_session=True)
+    elif app.launch_advanced and advanced_available:
+        # Only the explicitly accepted native handoff outlives this menu.
+        subprocess.Popen(advanced_command, env=base_env, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return 0
 
 
 def _parser_for(utility: Utility):

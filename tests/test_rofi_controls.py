@@ -874,23 +874,25 @@ class ControlsFrontend(unittest.TestCase):
     def test_audio_adjust_repeats_inline_and_mute_keeps_explicit_intent(self):
         app, backend = self.make(Utility.AUDIO)
         target = TargetRef("audio-output", "pw:device:usb-speakers:71")
-        callback(app, 1, selected_target(target))
-        self.assertEqual(app._resume_state.page, Page.TARGET)
-        callback(app, 16, selected_target(target))
-        callback(app, 16, selected_target(target))
-        self.assertEqual(app._resume_state.action_id, "adjust")
         frame = callback(app, 1, selected_target(target))
+        self.assertEqual(app._resume_state.page, Page.TARGET)
+        self.assertEqual([r["action"] for r in row_info(frame)], ["adjust", "details", "back"])
+        frame = callback(app, 16, focused(frame))
+        frame = callback(app, 16, focused(frame))
+        self.assertEqual(app._resume_state.action_id, "adjust")
+        frame = callback(app, 1, focused(frame))
         self.assertEqual(app._resume_state.page, Page.ADJUST)
+        self.assertEqual([r["action"] for r in row_info(frame)], ["volume-up", "volume-down", "mute", "back"])
         for expected in (50, 55, 60):
-            frame = callback(app, 1, selected_target(target))
+            frame = callback(app, 1, focused(frame))
             self.assertEqual(app._resume_state.action_id, "volume-up")
             self.assertEqual(app._targets[target].state["volume_percent"], expected)
         self.assertIn("60%", frame)
         for _ in range(2):
-            callback(app, 16, selected_target(target))
+            frame = callback(app, 16, focused(frame))
         self.assertEqual(app._resume_state.action_id, "mute")
         self.assertIs(app._resume_state.visible_action_parameters["desired_muted"], True)
-        frame = callback(app, 1, selected_target(target))
+        frame = callback(app, 1, focused(frame))
         self.assertTrue(app._targets[target].state["muted"])
         executed = [event for event in backend.events if event["event"] == "execute"]
         self.assertIs(executed[-1]["parameters"]["desired_muted"], True)
@@ -899,7 +901,7 @@ class ControlsFrontend(unittest.TestCase):
         # stale desired state before it reaches the backend.
         backend._records[target].state["muted"] = False
         executed_before = len(executed)
-        frame = callback(app, 1, selected_target(target))
+        frame = callback(app, 1, focused(frame))
         self.assertEqual(len([event for event in backend.events if event["event"] == "execute"]), executed_before)
         self.assertIn("Observed state changed", app._resume_state.notice)
         self.assertIn("Mute", frame)

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Power
+Comment=Choose a power profile and temporarily keep the computer awake
+Exec=desktop-power-menu
+TryExec=desktop-power-menu
+Icon=battery-good
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=battery;energy;power saver;performance;keep awake;idle;sleep;

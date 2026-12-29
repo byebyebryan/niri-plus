@@ -1,8 +1,12 @@
 # Direct Rofi controls
 
-Network, Audio and Bluetooth use the same compact picker as the other Plus
-tools: search, choose a device, then run an explicit action. SwayNC remains the
-place to glance at status. Session and Clipboard keep their existing helpers.
+Open a control from `Mod+D`, search for the device or task you want, then
+choose an action. SwayNC, Session and Clipboard keep their existing shortcuts.
+
+The **0.13.0 development version** adds [Power, Display and System](#daily-controls)
+and expands Audio to individual playback streams and Bluetooth headset profiles.
+These features are available in this source tree. The release and Arch
+reference below have separate version pins.
 
 **Components 0.12.0** add [Wi-Fi and Bluetooth action menus](#wi-fi-and-bluetooth-actions)
 and **Forget**. You can install this update separately. The
@@ -189,6 +193,78 @@ arguments, environment variables, history, logs and clipboard. Visible pairing
 codes are held in controller memory and rendered only where needed. Masking is
 visual privacy, not a promise of isolated or erased process memory.
 
+## Daily controls
+
+These instructions describe the **0.13.0 development version**. You can open
+each picker directly. If you prefer one place to start, open **System** and
+search by task. Try `wifi`, `headphones`, `microphone`, `brightness`, `battery`,
+`keep awake`, `dnd` or `lock`. Press **Enter** to open the selected picker,
+the SwayNC panel or the existing Session menu. Opening Session runs no action.
+**Esc** closes the picker you opened.
+
+System shows brief status where available. **Alt+R** updates the snapshot.
+It never initiates a radio scan, reads notification text or queries monitor
+brightness. The directory runs only while open. No new key binding is needed.
+
+Within a picker, open an item to see its actions. **Up/Down** and **Enter**
+work on the visible rows. **Tab** and **Shift+Tab** move the same selection
+through common actions. Review-only choices stay out of this shortcut cycle.
+
+### Power
+
+- Open **Battery** for charge, remaining time and health when UPower reports
+  them. **Power profile** lists the choices advertised by power-profiles-daemon.
+  An application holding a profile can make switching unavailable.
+- **Prevent idle suspend** lets the display sleep. **Keep screen on** pauses
+  both the display and suspend timers. Choose 15 or 30 minutes, 1 or 2 hours,
+  or **Until cancelled**. An indefinite hold or a change between modes asks
+  for confirmation with **Cancel** selected.
+- To finish early, open the active mode and choose **Resume normal idle policy**.
+  Closing Rofi leaves the hold in effect. Expiry, lid close, sleep or ending
+  the idle service clears it. The helper re-arms the timers for the current
+  power source and lid state. **Idle policy** shows which timers are paused.
+
+This feature works through the matching [idle helper](session.md#install-idle-and-battery-wiring).
+It leaves automatic locking, manual sleep and critical battery alerts in place.
+Other power managers and hardware policies still apply. If the helper or a
+required lid sensor is unavailable, the menu explains the missing capability.
+
+### Display
+
+Open **Panel brightness** and choose a 5% step. Repeat **Enter** to keep
+adjusting that panel. With a uniquely mapped, connected DDC/CI monitor,
+open its connector and choose **Read brightness** or a step. These requests
+use only that monitor's bus. A missing or unsupported backlight leaves the
+other display controls available.
+
+Open an active output to try a scale or an advertised mode. **Profiles**
+uses the existing [Kanshi configuration](displays.md#adapt-the-profiles).
+Kanshi decides whether the named profile fits the attached displays. The
+picker recognizes simple named profiles in the default file with no
+`include` or `exec` directives. It skips mode changes for custom modes.
+
+**Revert** is selected first. To accept a preview, choose **Keep change**
+within 15 seconds. Escape, closing the menu or losing the picker process
+also requests a rollback. The short-lived guard checks the compositor,
+outputs and applied state before restoring. A hotplug, external layout
+change or lost connection can prevent restoration. Check the current
+outputs and use the [display recovery steps](displays.md#start-one-owner)
+if needed. A kept change applies to this session. A later profile change
+can replace it. Neither Niri nor Kanshi configuration is rewritten.
+
+### Audio
+
+Open a device or playing application and choose **Adjust** to see volume
+and mute actions. Repeated **Enter** keeps adjusting the same item. For
+two streams from the same application, use the stream number and current
+output to tell them apart. **Move to** routes just that stream. **Set
+default** is a separate device action for new streams.
+
+Open a **Headset profile** row to review available Bluetooth playback or
+call profiles. A switch can interrupt sound or microphone use, so **Cancel**
+is selected first. Continue to use `pavucontrol` for ports and other mixer
+settings. Playback titles and file paths are omitted from application rows.
+
 ## Install with an agent
 
 Give your agent this recipe and let it inspect the existing configuration
@@ -202,6 +278,8 @@ authority first. Choose one version for all controls files.
   Verify the archive and manifest against the 0.12.0 entry in the
   [release catalog](../../data/component-releases.json). The identity digest
   above also applies to this version.
+- For **0.13.0 development testing**, use one reviewed source revision
+  throughout. The release catalog does not yet pin this version.
 
 Record the source commit and bundle hash.
 Inspect existing files and keep preimages before merging; on a managed machine,
@@ -230,6 +308,23 @@ desktop-network-menu
 desktop-audio-menu
 desktop-bluetooth-menu
 ```
+
+For the development version, add `desktop-power-menu`, `desktop-display-menu`
+and optionally `desktop-system-menu` with their matching desktop entries.
+Keep the existing `desktop-session-menu` and `swaync-client` for their
+System entries. The additional controls use the following local services.
+
+| Capability | What to select |
+| --- | --- |
+| Power readouts and profiles | PyGObject with GIO, UPower and power-profiles-daemon where available |
+| Temporary idle overrides | Matching `desktop-power`, Power launcher and library, existing `desktop-idle.service`, session and system buses, logind-enabled swayidle and a readable lid state on laptops |
+| Panel and external brightness | `brightnessctl` for backlights, optional `ddcutil` with existing access to that monitor |
+| Output previews | Niri IPC and an active session, plus an existing Kanshi instance and `kanshictl` for named profiles |
+
+The running idle helper must load the new version before it can offer holds.
+If you already use it, select the matching helper through the same configuration
+owner and restart only `desktop-idle.service` when ready. Keep the existing
+power policy. Do not add a second idle manager.
 
 Keep the package and its sibling entrypoints from the **same bundle**. They use
 Python's standard library plus the native bindings; there is no pip installer.
@@ -282,6 +377,11 @@ done
 )
 ```
 
+The copy example covers the three released pickers. For the development
+version, include the selected additional launchers in the helper loop and
+their corresponding `power`, `display` or `system` names in the desktop-entry
+loop. Install the idle helper separately only where you use its service.
+
 This renders all appearance outputs into staging but copies only the two
 controls-specific files. It does not apply other toolkit files or restart
 anything. Verify a fresh native menu and an actual task on the selected target;
@@ -295,6 +395,15 @@ Use the owned checks in the reviewed checkout before selecting a personal host:
 and `scripts/check-controls-bluetooth-native`. Installed-bundle checks accept
 their documented prefix/library overrides. The network service proof uses
 private mount/network/UTS namespaces, not the host's NetworkManager.
+
+For the new controls, `scripts/check-rofi-controls-native --only system`
+uses an inert backend on a private X display. Run
+`scripts/check-controls-session-native` for temporary output trials in a
+nested Niri session with real Kanshi and swayidle, a private bus, simulated
+power profiles, lid state and sleep signals. The private Audio check uses
+virtual devices and silent playback streams. These checks leave physical
+panel and DDC/CI brightness, docking, real suspend and headset switching
+for separate device acceptance.
 
 Physical Wi-Fi authentication/rfkill/removal, actual headset/microphone behavior,
 and Bluetooth adapter/keyboard pairing still require separate acceptance on an

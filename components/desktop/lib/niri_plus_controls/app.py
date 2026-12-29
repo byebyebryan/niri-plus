@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import StrEnum
 import io
-import json
 import uuid
 from typing import Callable, Mapping, Sequence
 
@@ -36,7 +35,6 @@ from .rofi import (
     ROFI_RETV_CUSTOM_8,
     ROFI_RETV_SELECTED,
     RofiFrame,
-    RofiProtocolError,
     RofiRow,
     ScriptRequest,
     message_for_actions,
@@ -205,6 +203,7 @@ class ControlsApp:
         self.prompt_secret = prompt_secret
         self.advanced_available = advanced_available
         self.launch_advanced = False
+        self.launch_control: str | None = None
         self.reset_filter = False
         self._inventory: InventorySnapshot | None = None
         self._lists = PickerInventory(())
@@ -328,10 +327,13 @@ class ControlsApp:
             native = self._native_actions(target)
             if self.utility == Utility.AUDIO:
                 adjust_ids = {"volume-up", "volume-down", "mute"}
-                adjust = any(item.action_id in adjust_ids for item in native)
-                default = tuple(item for item in native if item.action_id == "set-default")
-                actions = ([ActionSpec("adjust", "Adjust", ActionKind.NAVIGATE)] if adjust else [])
-                actions.extend(default)
+                adjust = any(item.enabled and item.action_id in adjust_ids for item in native)
+                actions = [ActionSpec("adjust", "Adjust", ActionKind.NAVIGATE,
+                                      description="Change volume or mute", quick=True)] if adjust else []
+                actions.extend(item for item in native if item.action_id not in adjust_ids)
+                if target.ref.kind in {"audio-card", "audio-stream"}:
+                    return (DETAILS, *actions, BACK)
+                # Preserve the existing Tab order on individual devices.
                 actions.extend((DETAILS, BACK))
                 return tuple(actions)
             # The order stays fixed while the highlight moves. Only a known
@@ -345,10 +347,17 @@ class ControlsApp:
         if state.page == Page.ADJUST and target is not None:
             native = self._native_actions(target)
             adjust_ids = {"volume-up", "volume-down", "mute"}
-            actions = [item for item in native if item.action_id in adjust_ids]
+            actions = [item for item in native if item.enabled and item.action_id in adjust_ids]
             actions.append(ActionSpec("back", "Back", ActionKind.BACK))
             return tuple(actions)
         if state.page == Page.PENDING:
+            if self.utility == Utility.DISPLAY:
+                return (
+                    ActionSpec("revert-display", "Revert", ActionKind.OPERATION,
+                               description="Restore the previous display setting", quick=True),
+                    ActionSpec("keep-display", "Keep change", ActionKind.OPERATION,
+                               description="Use this setting for the current session"),
+                )
             if state.pending_action == "start-discovery":
                 return (ActionSpec("show-results", "Show results now", ActionKind.OPERATION), PENDING_ACTIONS[0])
             if state.pending_action == "pair-device":
@@ -361,8 +370,7 @@ class ControlsApp:
         return ()
 
     def _action_menu(self, state: UIState, actions: tuple[ActionSpec, ...] | None = None) -> ActionMenu | None:
-        if (self.utility == Utility.AUDIO or state.page not in {Page.TARGET, Page.PENDING}
-                or state.target is None):
+        if state.page not in {Page.TARGET, Page.ADJUST, Page.PENDING} or state.target is None:
             return None
         target = self._target(state.target)
         return ActionMenu(actions or self._rows_action_set(state, target), state.target,
@@ -475,6 +483,8 @@ class ControlsApp:
                 context += " · " + self._authentication_prompt
             if menu:
                 parent = "Saved networks" if state.parent_page == Page.SAVED else self.utility.value.title()
+                if state.page == Page.ADJUST and target:
+                    parent = target.title
                 index = next(i for i, action in enumerate(actions) if action.action_id == state.action_id)
                 self._resume_state = state
                 return RofiFrame(self._prompt(state, target), menu.message(context, state.notice),
@@ -641,6 +651,11 @@ class ControlsApp:
                             return_previous=previous, return_next=following, notice="")
             if state.action_id == "details":
                 return self._render(replace(state, page=Page.DETAILS, return_page=state.page)).render()
+            if self.utility == Utility.SYSTEM:
+                if target.availability != Availability.AVAILABLE:
+                    return self._render(replace(state, notice=target.summary), selected=selected).render()
+                self.launch_control = ref.stable_id
+                return None
             state = replace(state, page=Page.TARGET, return_page=None, action_id=self._opening_action(targets[index], target))
             self._reconnect = (ref, target.revision) if state.action_id == "set-device-connection" else None
             if entry in self._lists.discovery:
@@ -662,8 +677,12 @@ class ControlsApp:
                 self._target(ref, fresh=True)
                 return self._render(replace(state, page=Page.DETAILS, return_page=state.page, action_id="back", notice=""), selected=selected).render()
             if state.action_id == "adjust" and state.page == Page.TARGET and self.utility == Utility.AUDIO:
-                self._target(ref, fresh=True)
-                return self._render(replace(state, page=Page.ADJUST, return_page=Page.TARGET, action_id="volume-up", notice=""), selected=selected).render()
+                current = self._target(ref, fresh=True)
+                adjust = replace(state, page=Page.ADJUST, return_page=Page.TARGET, notice="")
+                options = self._rows_action_set(adjust, current)
+                if not options or options[0].action_id == "back":
+                    return self._render(replace(state, action_id="details", notice="Audio adjustments unavailable.")).render()
+                return self._render(self._choose(adjust, options[0]), selected=selected).render()
             action = self._fresh_action(state)
             if action is None:
                 return self._render(replace(state, action_id="details" if shown else state.action_id,
@@ -676,8 +695,12 @@ class ControlsApp:
             target = self._target(ref)
             if target is None:
                 return self._render(replace(state, notice="Pinned target is no longer available.")).render()
-            if shown and (action != shown or not selected or target.revision != selected[1].get("revision")):
-                return self._render(replace(state, action_id="details",
+            # Relative audio steps deliberately use the most recent volume.
+            # Absolute mute, routing and profile choices retain the shown state.
+            relative = state.page == Page.ADJUST and action.action_id in {"volume-up", "volume-down"}
+            if shown and (action != shown or not selected
+                          or (not relative and target.revision != selected[1].get("revision"))):
+                return self._render(replace(state, action_id="back" if state.page == Page.ADJUST else "details",
                                             notice="Observed state changed. Review the updated action before continuing.")).render()
             if action.label != state.visible_action_label or dict(action.parameters) != dict(state.visible_action_parameters or {}):
                 return self._render(replace(state, notice="Observed state changed. Review the updated action before continuing."), selected=selected).render()
@@ -749,6 +772,9 @@ class ControlsApp:
             return self._render(replace(state, notice="Choose remember, once, or Cancel."), selected=selected).render()
 
         if state.page == Page.PENDING:
+            if self.utility == Utility.DISPLAY and state.pending:
+                result = self.backend.finish_preview(state.pending, state.action_id == "keep-display")
+                return self._handle_pending_result(state, result)
             if state.action_id == "close-menu":
                 return None
             if state.action_id in {"cancel-connection", "stop-waiting", "cancel-pairing", "show-results"}:
@@ -820,7 +846,8 @@ class ControlsApp:
                     pending_revision=result.target.revision if result.target else "",
                     confirmation="",
                     pending_polls=0,
-                    action_id="show-results" if action_id == "start-discovery" else "close-menu",
+                    action_id=("revert-display" if self.utility == Utility.DISPLAY else
+                               "show-results" if action_id == "start-discovery" else "close-menu"),
                     notice="" if result.kind == ResultKind.NEEDS_CONFIRMATION else result.message,
                 )
             ).render()
@@ -841,7 +868,8 @@ class ControlsApp:
         if state.target:
             self._target(state.target, fresh=True)
         page = self._operation_return_page(state)
-        if self.utility != Utility.AUDIO and page == Page.TARGET:
+        if (page == Page.TARGET
+                and (result.kind != ResultKind.COMPLETE or action_id not in {"brightness-up", "brightness-down"})):
             # Repeating Enter after an operation must not reverse it or retry it.
             action_id = "details"
         return self._render(replace(
@@ -899,14 +927,15 @@ class ControlsApp:
             return self._reload_list(replace(state, notice=""), selected, refresh=True)
         if state.target is not None:
             previous = self._target(state.target)
+            if self.utility == Utility.SYSTEM:
+                self._refresh_inventory()
             target = self._target(state.target, fresh=True)
             if target is not None:
                 notice = self._scan_selected_adapter(target.ref) if state.page == Page.TARGET else ""
                 if notice:
                     target = self._target(target.ref, fresh=True)
                 changed = previous and target and previous.revision != target.revision
-                if (state.page == Page.TARGET and self.utility != Utility.AUDIO
-                        and (state.action_id in FORGET_ACTIONS or changed)):
+                if state.page == Page.TARGET and (state.action_id in FORGET_ACTIONS or changed):
                     self._reconnect = None
                     state = replace(state, action_id="details")
                 state = replace(state, notice=notice or "Target state refreshed.")
@@ -1143,11 +1172,7 @@ class ControlsApp:
         return context
 
     def _prompt(self, state: UIState, target: TargetSnapshot | None = None, suffix: str = "") -> str:
-        title = {
-            Utility.NETWORK: "Network",
-            Utility.AUDIO: "Audio",
-            Utility.BLUETOOTH: "Bluetooth",
-        }[self.utility]
+        title = self.utility.value.title()
         if target is None and state.target:
             target = self._targets.get(state.target)
         if target:
@@ -1182,4 +1207,4 @@ class ControlsApp:
             return "Turn off global Wi-Fi radio" if dict(state.pending_parameters).get("desired_on") is False else "Turn on global Wi-Fi radio"
         if action == "set-adapter-power":
             return "Turn off Bluetooth adapter" if dict(state.pending_parameters).get("desired_on") is False else "Turn on Bluetooth adapter"
-        return "Confirm operation"
+        return state.visible_action_label or "Confirm operation"

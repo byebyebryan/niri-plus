@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 import html
 import json
-import os
 import re
 from typing import Mapping, Sequence
 
@@ -220,7 +219,7 @@ def row_for_target(target: TargetSnapshot, appearance: ControlsAppearance) -> Ro
     if not labels:
         labels.append((target.status or "State unknown", appearance.colors["secondary"]))
 
-    shown = {label.casefold() for label, _color in labels}
+    shown = {_clean(part).casefold() for label, _color in labels for part in label.split(" · ")}
     detail_terms: list[str] = []
     for source in (target.status, target.summary):
         for raw_term in source.split(" · "):

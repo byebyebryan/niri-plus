@@ -198,11 +198,20 @@ if command == "brightnessctl" and sys.argv[-1:] == ["info"]:
             subprocess.run(["bash", "-n", str(helper)], check=True)
         checks += 6
 
-    entries = sorted((ROOT / "examples/desktop").glob("*.desktop")) + [ROOT / "examples/files/nvim-terminal.desktop"]
+    direct = ROOT / "examples/desktop/direct-controls"
+    entries = sorted((ROOT / "examples/desktop").glob("*.desktop")) + sorted(direct.glob("*.desktop"))
+    entries.append(ROOT / "examples/files/nvim-terminal.desktop")
     for path in entries:
         entry = configparser.ConfigParser(interpolation=None)
         entry.read(path)
         assert entry["Desktop Entry"]["Type"] == "Application" and entry["Desktop Entry"]["Exec"]
+        if path.parent == direct:
+            name = path.stem.removeprefix("niri-plus-")
+            helper = f"desktop-{name}-menu"
+            assert entry["Desktop Entry"]["Exec"] == entry["Desktop Entry"]["TryExec"] == helper
+            assert (ROOT / "examples/desktop" / helper).is_file()
+            if (ROOT / "components/metadata.json").is_file():
+                assert os.access(ROOT / "components/desktop/bin" / helper, os.X_OK)
         checks += 1
     if args.native:
         for command in ("niri", "desktop-file-validate"):

@@ -339,8 +339,8 @@ battery_lid_closed_suspend_timeout = 600
 ```
 
 An unreadable or ambiguous lid uses the ordinary battery timeout. Zero
-disables closed-lid suspend. Omit the key for the original single-timer
-setup. Restart only `desktop-idle.service` after changing the timers.
+disables closed-lid suspend. Omit the key to use the ordinary battery timeout
+with the lid closed. Restart only `desktop-idle.service` after changing the timers.
 
 The helper watches power and lid signals and rechecks the hardware before
 requesting suspend. A change or resume starts a fresh suspend interval.
@@ -368,8 +368,17 @@ request alone does not prove the machine slept.
 Power profiles have a separate owner, `power-profiles-daemon`. Where installed,
 `powerprofilesctl list` and `powerprofilesctl get` inspect supported profiles and
 the current selection. Use only a profile reported by the platform when making
-an explicit change. The idle helper and Session menu leave that selection alone;
-the normal entry point is the terminal or an agent.
+an explicit change. The idle helper and Session menu leave that selection alone.
+
+The [Power picker](rofi-controls.md#power) in the 0.13.0 development version
+can select an advertised profile. Installing the matching Power launcher and
+library alongside `desktop-power` also lets the existing idle service handle
+temporary holds over the session bus. The service keeps the choice in memory
+and separates the suspend timer from any automatic lock. With a timed lock
+or lock-before-suspend, a separate display timer lets **Keep screen on**
+leave the locker and its deadline alone.
+The standalone helper keeps its original dependencies. A hold does not edit
+`power.toml` or affect explicit Away mode.
 
 ## Authorization and the graphical session
 

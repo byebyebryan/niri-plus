@@ -17,7 +17,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/config/cliphist/config",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -28,7 +28,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/systemd/user/clipboard-history@.service",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "profile": "minimal-niri",
       "notes": "Selected minimal Niri service; the authored portable collector remains at the existing example path."
@@ -41,7 +41,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/rofi-clipboard",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -52,7 +52,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-audio-menu",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -63,7 +63,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-bluetooth-menu",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -74,7 +74,18 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-controls",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/desktop-display-menu",
+      "sha256": "65a7f489040264f3ca483e31fd99fd24e559841ba4e08a5848733fca247955af",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/bin/desktop-display-menu",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -85,7 +96,18 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-network-menu",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/desktop-power-menu",
+      "sha256": "84869a68f20f2c8f90f6dd02f1d4436f5f502b09454ab7a5d087a1a48206bcc5",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/bin/desktop-power-menu",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -96,7 +118,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-session-menu",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -107,9 +129,20 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-session-ready",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "notes": "Checks whether the Wayland display socket accepts a connection; it does not identify the compositor."
+    },
+    {
+      "path": "examples/desktop/desktop-system-menu",
+      "sha256": "e31978a5343ff167359bdc6574d5b398bdb8dca50a0cbc7365873e90965a370e",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/bin/desktop-system-menu",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
     },
     {
       "path": "examples/desktop/direct-controls/niri-plus-audio.desktop",
@@ -119,7 +152,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/share/applications/niri-plus-audio.desktop",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -130,7 +163,18 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/share/applications/niri-plus-bluetooth.desktop",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/direct-controls/niri-plus-display.desktop",
+      "sha256": "c8ffdf141058783eb26f31cb7e7a58c364aba32fc69fab22a70bca92d48d16df",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/share/applications/niri-plus-display.desktop",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -141,7 +185,29 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/share/applications/niri-plus-network.desktop",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/direct-controls/niri-plus-power.desktop",
+      "sha256": "28e19115e1b074bcad4501e23f7ada2b6512ceb79603ad7db85fcf4b8d72f26b",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/share/applications/niri-plus-power.desktop",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/direct-controls/niri-plus-system.desktop",
+      "sha256": "7c33d8ef3485bc6e9556a5d6c3278b1e0e8547652519f3f42b2c9740249313a9",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/share/applications/niri-plus-system.desktop",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -152,29 +218,29 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/__init__.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/action_menu.py",
-      "sha256": "354f3ce2decfddf6b34499a21e93c391c8a71db45addf49f8311b012484787c2",
+      "sha256": "7aa6f7520ea47387e8f54baac0ec015a1cfcf873b43e9ed132a78065c586db4a",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/action_menu.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/app.py",
-      "sha256": "570818444b762c739832b38e9b389fc0d34f43631da912bc9997c0a039339faf",
+      "sha256": "933dfb20a4ef3a40d109125213d5f91b72bacb0f10082a216006d59cbed5545c",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/app.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -185,18 +251,18 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/appearance.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/audio.py",
-      "sha256": "7440258f87e6fcd5516137fae4d5908f71c6f3a74a43f143a5e518da61bb1094",
+      "sha256": "22c18bd323cf7e5460b87fcee7cd0a80c1c4a40d6f857d56647fe36446337ac0",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/audio.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -207,7 +273,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/bluetooth.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -218,18 +284,51 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/bt_agent.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/controls.py",
+      "sha256": "62efc0fcbecb13a6cbe4f33e403f242b251b21b197f7d0a127cf7c2e16dd3b99",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/lib/niri_plus_controls/controls.py",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/display.py",
+      "sha256": "5da8c0feea9400e0375366614d5e74e66a8fed533ca6dc875a31c589363b99dd",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/lib/niri_plus_controls/display.py",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/fixture.py",
-      "sha256": "caaf4f9924f0d22d0e63fa950b21ecedc66c0fae31152dc4c1b429aec0636914",
+      "sha256": "b2eaa35833858ceca740455afd101bc3c4e3324f01fbcdf947daf5f871103e9f",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/fixture.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/idle.py",
+      "sha256": "ac20002daad2ea1452c97e444fc50d73313629c59638457fc05f31aa3aa52f19",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/lib/niri_plus_controls/idle.py",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -240,18 +339,29 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/inventory.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/layout.py",
+      "sha256": "65713ffbece8675ecfce900d707c970681ebbf960321730a5e681c981869e351",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/lib/niri_plus_controls/layout.py",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/model.py",
-      "sha256": "f2213750fdc4a19412b2156a325134354532aa0e80d495b71152176e38c70cf9",
+      "sha256": "979b6b0f7d58afa2c267b383f80355154a9b604364ed650f9ed842a475ffc3bd",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/model.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -262,7 +372,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/network.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -273,7 +383,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/nm_agent.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -284,29 +394,51 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/nm_bus.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/power.py",
+      "sha256": "db15638be3eeadd2d0d2853a819a18347951aea027b72634316704136599b0f0",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/lib/niri_plus_controls/power.py",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/rofi.py",
-      "sha256": "001352d36d7203e67f81da88a6ab3f2a6c983398d2457c0dc2ce5230bce528fb",
+      "sha256": "eec636daadd2700a92e1182d116ec94d0d7ac29b9231d0c0c76af3a93062cce2",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/rofi.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/runtime.py",
-      "sha256": "1b1a3aa90ba6b5a949137f6dceeb820f35a0c663b638012c711fa7baa8fad45d",
+      "sha256": "b626a229e24be7ccbb68b94def1e1062a0b8f3e18dce0166f8a0f3e5e4bd7d3d",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/lib/niri_plus_controls/runtime.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/system.py",
+      "sha256": "a0017d11190e73c86c788142dbca794deeda7270fb218660bf8a67374862359f",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/lib/niri_plus_controls/system.py",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -317,7 +449,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/niri-close-all",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "notes": "Opt-in desktop-wide ordinary close requests from one window-ID snapshot; applications retain save/cancel dialogs."
     },
@@ -356,7 +488,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/share/applications/niri-plus-session.desktop",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -376,7 +508,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/config/niri/close-all.kdl",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "profile": "minimal-niri",
       "notes": "Optional Mod+Shift+Q binding, repeat=false; all workspaces and outputs. Preserve Mod+Q and select this profile explicitly."
@@ -403,7 +535,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/notify-brightness",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -414,7 +546,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/notify-volume",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -448,7 +580,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#kitty-neutral-slate.conf",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Selected Balanced+ terminal colors only; existing Kitty behavior remains separately owned.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -468,7 +600,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/sddm.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Standalone, generated SDDM preview helper; requires the pinned upstream theme tree and schema-2 identity, and never installs or activates the theme."
     },
@@ -519,7 +651,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-away",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "notes": "Optional manual display-away companion; existing idle policy remains independent."
     },
@@ -531,7 +663,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/systemd/user/desktop-away.service",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "notes": "Optional manual display-away companion; existing idle policy remains independent."
     },
@@ -543,7 +675,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/systemd/user/desktop-battery.service",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -554,7 +686,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/systemd/user/desktop-idle.service",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -567,13 +699,13 @@
     },
     {
       "path": "examples/session/desktop-power",
-      "sha256": "d07c251ba2d38435103288e70b55ba1d7fe9d4544cc766842704477088129c95",
+      "sha256": "cc78a4975f4aab36d33c4dd27e9ab9d80a7bd2b191a42a78036e9e4ded51d404",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-power",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "notes": "Portable policy values remain in the separately authored TOML profile."
     },
@@ -585,7 +717,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-session-ready",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "notes": "This download and the desktop utility download share one source component."
     },
@@ -597,7 +729,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/bin/desktop-suspend",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "notes": "Optional focused, cancellable manual suspend countdown; idle and hardware-button policy remain independent."
     },
@@ -609,7 +741,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/systemd/user/plasma-polkit-agent.service.d/session.conf",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module"
     },
     {
@@ -635,7 +767,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/systemd/user/desktop-lock.service",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "profile": "minimal-niri",
       "notes": "Selected Gtklock service; the authored portable unit remains at the existing example path."
@@ -648,7 +780,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/desktop/config/niri/session-screen.kdl",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus desktop component module",
       "profile": "minimal-niri",
       "notes": "Opt-in native session screen binding; unavailable while the real locker owns input. Replaces the existing Ctrl+Alt+Delete binding only when selected."
@@ -661,7 +793,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/shell/THIRD_PARTY_NOTICES.md",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus shell component module"
     },
     {
@@ -672,7 +804,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/shell/fetch.py",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus shell component module"
     },
     {
@@ -683,7 +815,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/shell/init.zsh",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus shell component module"
     },
     {
@@ -694,7 +826,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/shell/p10k-custom-segments.zsh",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus shell component module"
     },
     {
@@ -705,7 +837,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/shell/p10k.zsh",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus shell component module"
     },
     {
@@ -716,7 +848,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/shell/pins.json",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus shell component module"
     },
     {
@@ -727,7 +859,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/shell/zshrc",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus shell component module"
     },
     {
@@ -738,7 +870,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#NeutralSlate.colors",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Generated KDE color groups; keep unrelated kdeglobals groups and font preferences. not a deployed artifact.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -751,7 +883,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#controls-appearance.json",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Unreleased direct Rofi controls candidate; generated from canonical desktop roles independently of terminal colors.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -764,7 +896,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#gtklock.css",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Password-form appearance only; authentication and lock-service ownership remain separate. not a deployed artifact.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -777,7 +909,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#neutral-slate.rasi",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Rofi appearance only; existing actions and launcher behavior remain separately owned. not a deployed artifact.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -790,7 +922,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#niri-neutral-slate.kdl",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Canvas and focus-ring appearance fragment for the existing Niri layout block. not a deployed artifact.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -803,7 +935,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#niri-plus-controls.rasi",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Unreleased direct Rofi controls candidate; generated from canonical desktop roles independently of terminal colors.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -816,7 +948,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#qt5-palette.conf",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Qt 5 QPalette colors only; style and dialog preferences remain separately owned. not a deployed artifact.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -829,7 +961,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#qt6-palette.conf",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "Qt 6 QPalette colors only; style and dialog preferences remain separately owned. not a deployed artifact.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -842,7 +974,7 @@
       "generated": true,
       "generated_by": "scripts/export-components.py",
       "generated_from": "components/appearance/render.py#swaync.css",
-      "component_version": "0.12.0",
+      "component_version": "0.13.0",
       "source": "Niri Plus appearance component module",
       "notes": "CSS for the selected SwayNC fork; notification behavior remains separately owned. not a deployed artifact.",
       "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
@@ -859,7 +991,7 @@
       "kind": "isolated example check",
       "source": "Niri Plus utility and desktop assembly pass, 2026-10-26",
       "notes": "Portable example; inspect and adapt before installation. No clean-machine or physical acceptance claim.",
-      "sha256": "7594a8e8ed682a5418478fff232392ccb7b1476ad34256caa4db087c8bb454b4"
+      "sha256": "6533c22d4a9b283d630512c7b04f3be7476e25d830c546d49bc8539807a5703f"
     },
     {
       "path": "scripts/check-terminal.py",

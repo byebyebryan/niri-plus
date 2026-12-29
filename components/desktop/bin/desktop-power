@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Minimal Niri idle policy and system-battery alerts, owned by user systemd."""
 from pathlib import Path
+from contextlib import ExitStack
 import json
 import os
 import re
@@ -156,9 +157,15 @@ def suspend_command(seconds, closed):
 class LidIdle:
     """Keep display, lock and sleep hooks independent of the suspend window."""
 
-    def __init__(self, policy, power, spawn):
+    def __init__(self, policy, power, spawn, overrides=None):
         self.policy, self.power, self.spawn = policy, power, spawn
         self.display = self.timer = self.mode = None
+        self.overrides = overrides
+        self.monitor = None
+        self.applied = "normal"
+        self.preparing = False
+        self.saw_lid = CLOSED_TIMEOUT in policy
+        self.repair = False
         self.blocked = set()
         self.pending_until = None
 
@@ -178,8 +185,55 @@ class LidIdle:
 
     def close(self):
         self.retire_timer()
+        if self.monitor is not None:
+            stop_child(self.monitor)
         if self.display is not None:
             stop_child(self.display)
+
+    def can_override(self, lid):
+        # Desktops may have no lid. On a laptop a lost sensor cannot grant
+        # permission to keep a closed machine awake.
+        return not self.preparing and not self.pending_until and (lid == "open" or not self.saw_lid)
+
+    def control(self, *request):
+        self.refresh()
+        if request:
+            self.overrides.change(*request, allowed=self.can_override(self.mode[1]))
+            try:
+                self.refresh()
+            except Exception:
+                # Rebuild both timers after a partial transition even if
+                # power, lid and the requested hold all return to normal.
+                self.overrides.clear()
+                self.repair = True
+                raise
+        source, lid = self.mode
+        return dict(**self.overrides.status(), source=source, lid=lid, allowed=self.can_override(lid),
+                    monitor=self.policy[f"{source}_monitor_timeout"], lock=self.policy[f"{source}_lock_timeout"],
+                    suspend=self.seconds, closed=self.policy.get(CLOSED_TIMEOUT))
+
+    def update_display(self, source, hold):
+        policy = self.policy
+        if self.overrides:
+            # Neither an automatic lock deadline nor a before-sleep locker
+            # should be interrupted by toggling a display hold.
+            separate = self.policy[f"{source}_lock_timeout"] > 0 or self.policy["lock_before_suspend"]
+            seconds = self.policy[f"{source}_monitor_timeout"]
+            policy = dict(policy, **{f"{source}_suspend_timeout": 0,
+                                     f"{source}_monitor_timeout": 0 if separate or hold == "screen" else seconds})
+            monitor = ["swayidle", "-w", "-C", "/dev/null", "timeout", str(seconds),
+                       DISPLAY_OFF, "resume", DISPLAY_ON, "before-sleep", "true", "after-resume", "true"]
+            enabled = separate and seconds and hold != "screen"
+            if self.monitor and (not enabled or self.monitor.args != monitor):
+                stop_child(self.monitor)
+                self.monitor = None
+            if enabled and not self.monitor:
+                self.monitor = self.spawn(monitor)
+        command = idle_command(policy, source == "battery")
+        if self.display is None or self.display.args != command:
+            if self.display is not None:
+                stop_child(self.display)
+            self.display = self.spawn(command)
 
     def inhibitors_changed(self, locks):
         blocked = set(locks.split(":")) & {"idle", "sleep"}
@@ -190,31 +244,43 @@ class LidIdle:
         self.blocked = blocked
 
     def refresh(self, reason=None):
-        for child in (self.display, self.timer):
+        for child in (self.display, self.timer, self.monitor):
             if child is not None and child.poll() is not None:
                 raise RuntimeError(f"swayidle exited unexpectedly: {child.returncode}")
         mode = self.snapshot()
+        hold = "normal"
+        if self.overrides:
+            self.saw_lid |= mode[0] == "battery" or mode[1] in {"open", "closed"}
+            if self.mode != mode or reason in {"lid", "power", "sleep", "resume"}:
+                self.overrides.invalidate()
+            self.overrides.reconcile(self.can_override(mode[1]))
+            hold = "preparing" if self.preparing else self.overrides.mode
+            if self.repair:
+                reason = "repair"
+                self.repair = False
         # A queued operation can still be cancelled before PrepareForSleep.
         # Let a fresh Wayland idle interval elapse before trying again.
         if mode == self.mode and self.pending_until and time.monotonic() >= self.pending_until:
             self.log("sleep-unconfirmed")
             reason = "retry"
-        if mode != self.mode or reason:
+        if mode != self.mode or reason or hold != self.applied:
             self.retire_timer()
             source, _ = mode
-            command = idle_command(self.policy, source == "battery")
-            if self.display is None or self.display.args != command:
-                if self.display is not None:
-                    stop_child(self.display)
-                self.display = self.spawn(command)
+            # The existing child may be handling logind's before-sleep hook
+            # right now. Leave it alone until PrepareForSleep(false).
+            if not self.preparing:
+                self.update_display(source, hold)
+            if self.applied != hold:
+                self.applied = hold
+                reason = reason or "override-" + hold
             previous, self.mode = self.mode, mode
-            closed = mode == ("battery", "closed")
+            closed = mode == ("battery", "closed") and CLOSED_TIMEOUT in self.policy
             self.seconds = self.policy[CLOSED_TIMEOUT if closed else f"{source}_suspend_timeout"]
             self.since = time.monotonic()
             self.report_at = self.since + self.seconds + 30
             self.quiet = self.sleeping = False
             self.pending_until = None
-            if self.seconds:
+            if self.seconds and hold == "normal":
                 self.timer = self.spawn(suspend_command(self.seconds, closed),
                                         stdout=subprocess.PIPE, bufsize=0)
             reason = reason or ("startup" if previous is None else "change")
@@ -240,7 +306,7 @@ class LidIdle:
         elif event == "interrupted":
             self.quiet = False
             self.log("idle-interrupted", "minimum_idle_s=60 cause=activity-or-inhibitor")
-        elif event == "suspend" and not self.sleeping and not self.pending_until:
+        elif event == "suspend" and not self.sleeping and not self.pending_until and not self.preparing:
             if self.snapshot() != self.mode:
                 self.log("skipped", "reason=state-changed")
                 self.refresh("stale-timeout")
@@ -257,12 +323,21 @@ class LidIdle:
                 self.refresh("retry")
 
 
-def supervise_lid_idle(policy, power, spawn, stop):
+def supervise_lid_idle(policy, power, spawn, stop, controls=None):
     from gi.repository import Gio, GLib
 
-    state = LidIdle(policy, power, spawn)
+    state = LidIdle(policy, power, spawn, controls.Overrides() if controls else None)
     context = GLib.MainContext.default()
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    if controls and not state.saw_lid:
+        try:
+            present, = bus.call_sync(
+                "org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.DBus.Properties",
+                "Get", GLib.Variant("(ss)", ("org.freedesktop.UPower", "LidIsPresent")),
+                None, Gio.DBusCallFlags.NO_AUTO_START, 400, None).unpack()
+            state.saw_lid |= bool(present)
+        except GLib.Error:
+            pass
     pending = set()
 
     def changed(_bus, _sender, _path, _iface, _signal, parameters, _data):
@@ -270,6 +345,10 @@ def supervise_lid_idle(policy, power, spawn, stop):
         # Even a complete close/open cycle between two polls invalidates the
         # old timer. Repeated reports of the same state need no rearm.
         source, lid = state.mode
+        if controls:
+            state.saw_lid |= bool(values.get("LidIsPresent") or values.get("LidClosed"))
+            if values.get("LidClosed") is True:
+                state.overrides.clear()
         if "LidClosed" in values and values["LidClosed"] != (lid == "closed"):
             pending.add("lid")
         if "OnBattery" in values and values["OnBattery"] != (source == "battery"):
@@ -281,17 +360,29 @@ def supervise_lid_idle(policy, power, spawn, stop):
         pending.add("message")
         return True
 
+    def preparing(_bus, _sender, _path, _iface, _signal, parameters, _data):
+        state.preparing, = parameters.unpack()
+        state.overrides.clear()
+        pending.add("sleep")
+
     watches = [bus.signal_subscribe(
         name, "org.freedesktop.DBus.Properties", "PropertiesChanged", path, interface,
         Gio.DBusSignalFlags.NONE, changed, None)
         for name, path, interface in (
             ("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager"),
             ("org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower"))]
+    if controls:
+        watches.append(bus.signal_subscribe(
+            "org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
+            "/org/freedesktop/login1", None, Gio.DBusSignalFlags.NONE, preparing, None))
     # Also reconcile missed signals and check child health on the usual poll.
     tick = GLib.timeout_add_seconds(5, lambda: True)
+    services = ExitStack()
     watch = None
     try:
         state.refresh()
+        if controls:
+            services.enter_context(controls.serve(state, Gio, GLib))
         while not stop.is_set():
             child = state.timer
             if child:
@@ -302,9 +393,11 @@ def supervise_lid_idle(policy, power, spawn, stop):
                 context.iteration(True)
                 if stop.is_set():
                     break
-                if "lid" in pending or "power" in pending:
+                if "sleep" in pending:
+                    state.refresh("sleep" if state.preparing else "resume")
+                elif "lid" in pending or "power" in pending:
                     state.refresh("lid" if "lid" in pending else "power")
-                elif "message" in pending:
+                elif "message" in pending and child is state.timer:
                     message = child.stdout.readline()
                     if not message:
                         raise RuntimeError("swayidle timer pipe closed")
@@ -315,6 +408,7 @@ def supervise_lid_idle(policy, power, spawn, stop):
                 GLib.source_remove(watch)
                 watch = None
     finally:
+        services.close()
         if watch:
             GLib.source_remove(watch)
         GLib.source_remove(tick)
@@ -375,13 +469,38 @@ def maybe_suspend(policy, expected, *, power=on_battery, run=subprocess.run):
         run(["systemctl", "suspend"], check=True)
 
 
+def optional_controls():
+    """Standalone installs keep their original timer and dependencies."""
+    binary = Path(__file__).resolve()
+    library = binary.parents[1] / "lib"
+    if not (binary.with_name("desktop-power-menu").is_file()
+            and (library / "niri_plus_controls/idle.py").is_file()
+            and os.environ.get("DBUS_SESSION_BUS_ADDRESS") and os.environ.get("WAYLAND_DISPLAY")):
+        return None
+    try:
+        from gi.repository import Gio, GLib
+        sys.path.insert(0, str(library))
+        from niri_plus_controls import idle
+    except ImportError:
+        return None
+    try:
+        Gio.bus_get_sync(Gio.BusType.SYSTEM)
+        Gio.bus_get_sync(Gio.BusType.SESSION)
+    except GLib.Error:
+        return None
+    return idle
+
+
 def main():
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: STOP.set())
     policy = load_policy()
     action = sys.argv[1] if len(sys.argv) == 2 else ""
     if action == "idle":
-        supervise_idle(policy)
+        if controls := optional_controls():
+            supervise_lid_idle(policy, on_battery, subprocess.Popen, STOP, controls)
+        else:
+            supervise_idle(policy)
     elif action == "battery":
         watch_battery(policy)
     elif action in {"suspend-battery", "suspend-ac"}:

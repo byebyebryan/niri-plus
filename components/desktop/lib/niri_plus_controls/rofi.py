@@ -272,8 +272,9 @@ def message_for_actions(
 
 
 def message_for_rows(prompt: str, context: str, notice: str, appearance: ControlsAppearance) -> str:
-    label = "Back" if prompt == "details" else "Choose"
-    action_line = f"Enter: <span foreground=\"{appearance.colors['accent']}\" weight=\"bold\">[{label}]</span>"
+    if prompt != "details":
+        return _message("<b>↑↓</b>  Move     <b>Enter</b>  Choose", context, notice)
+    action_line = f"Enter: <span foreground=\"{appearance.colors['accent']}\" weight=\"bold\">[Back]</span>"
     return _message(action_line, context, notice)
 
 

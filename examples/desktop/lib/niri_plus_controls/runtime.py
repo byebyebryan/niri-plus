@@ -132,7 +132,8 @@ class _CallbackHandler(socketserver.StreamRequestHandler):
                 state = server.app._resume_state
                 if request.retv != 0 and state is not None:
                     pending_timeout_needed = state.page == Page.PENDING and state.pending_polls < MAX_PENDING_POLLS
-                    if pending_timeout_needed != server.pending_timeout_active:
+                    if pending_timeout_needed != server.pending_timeout_active or server.app.reset_filter:
+                        server.app.reset_filter = False
                         server.restart_menu.set()
                 encoded = output.encode("utf-8")
                 if len(encoded) > MAX_FRAME_BYTES:

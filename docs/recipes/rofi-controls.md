@@ -66,7 +66,8 @@ installation below keeps its original behavior.
 
 - Open a Network or Bluetooth item to see its actions. Use **Up/Down** and
   **Enter** to choose a row. **Tab** and **Shift+Tab** move the same
-  highlight through common actions, skipping disabled rows and trust changes.
+  highlight through common actions, skipping disabled rows, trust changes
+  and Forget.
   Progress screens use the same controls. Audio keeps its action strip.
 - Search filters the list. On a pinned item, all facts and choices stay
   visible or reachable by scrolling. **Back** restores the filtered list.
@@ -103,6 +104,33 @@ installation below keeps its original behavior.
   Discovered devices appear first. A **Last seen** entry has disappeared
   and cannot be paired. Search again to check for it. Interactive pairing
   allows up to two minutes, subject to the device's own timeout.
+
+#### Forget a network or device
+
+Use **Disconnect** to end a connection and keep it for later. To remove
+it, open the item and use **Up/Down** to select **Forget network** or
+**Forget device**. **Cancel** is selected first. Check the identity on
+the second row before choosing it.
+
+- **Network** removes one saved profile by UUID across all adapters.
+  Open **Saved networks** for an out-of-range profile or when Wi-Fi is off.
+  The profile must be disconnected on every adapter, with no connection
+  request in progress. Forget is available for persistent, editable,
+  current-user-only profiles on open and personal Wi-Fi networks when
+  NetworkManager can verify the profile version and permissions. Use
+  **Advanced settings** for shared or managed profiles. Reconnecting may
+  require the password. Removal does not verify erasure from a separate
+  password wallet.
+- **Bluetooth** removes one pairing on the adapter shown beside the device
+  address. Turn the adapter on and disconnect the device first. A nearby
+  or last-seen device without a current pairing has nothing to forget.
+  Pair the device again to reconnect.
+
+**Back** and **Cancel** keep your search. If the item changes during
+confirmation, review it again. The picker checks the native result and
+rereads the inventory before reporting success. It then clears the search
+so the remaining entries are visible. If removal cannot be verified,
+refresh the list before trying again.
 
 ## Network details
 
@@ -142,7 +170,8 @@ Bluetooth discovery is explicit and bounded to 20 seconds. Only this client's
 scan is released on close. Pairing is a separate choice for a discovered device,
 with its address in Details, PIN/passkey input or a matching-code confirmation,
 and keyboard code/progress when required. Pairing never silently enables trust.
-**Trust device** is a separate confirmed operation. Forget/unpair is deferred.
+**Trust device** is a separate confirmed operation. The pinned release has
+no Forget action.
 **Cancel pairing** targets an owned outstanding Pair request; a connection wait
 uses **Stop waiting**, since it has no NM-style activation handle. Stopping a
 connection wait never rolls back an externally completed connection.

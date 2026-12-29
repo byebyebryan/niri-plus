@@ -94,7 +94,8 @@ class FixtureBackend(ControlsBackend):
                     TargetRef("wifi-profile", "nm:uuid:guest-unavailable"),
                     "Guest",
                     "profile",
-                    {"connected": False, "adapter": "wlan0", "security": "Open", "saved": True},
+                    {"connected": False, "adapter": "wlan0", "security": "Open", "saved": True,
+                     "uuid": "fe8f64ea-6b84-414d-a884-a05813c7d078"},
                     Availability.UNAVAILABLE,
                     status="Saved · Adapter unavailable",
                     details={"Adapter": "wlan0", "Security": "Open", "Profile": "Guest", "Availability": "Unavailable"},
@@ -165,7 +166,8 @@ class FixtureBackend(ControlsBackend):
                     TargetRef("bluetooth-device", "bluez:/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF"),
                     "Headphones",
                     "bluetooth-device",
-                    {"paired": True, "trusted": True, "connected": True, "battery_percent": None, "adapter": "hci0"},
+                    {"paired": True, "trusted": True, "connected": True, "battery_percent": None, "adapter": "hci0",
+                     "powered": True, "address": "AA:BB:CC:DD:EE:FF", "unique_name": True},
                     status="Connected · Paired · Battery unknown",
                     details={"Adapter": "hci0", "Paired": "Yes", "Trusted": "Yes", "Connected": "Yes", "Battery": "Unknown"},
                     filter_terms=("paired", "connected", "hci0"),
@@ -304,6 +306,12 @@ class FixtureBackend(ControlsBackend):
         record = self._records.get(ref)
         if not record:
             return ()
+        if record.kind == "profile" and record.state.get("uuid"):
+            return (ActionSpec("forget-network", "Forget network", ActionKind.CONFIRM,
+                               {"profile_uuid": record.state["uuid"]},
+                               "Remove this saved profile for all adapters?",
+                               enabled=record.state.get("connected") is False,
+                               disabled_reason="Disconnect this profile on every adapter first"),)
         if record.availability != Availability.AVAILABLE:
             return ()
         if self.utility == Utility.NETWORK:
@@ -380,7 +388,7 @@ class FixtureBackend(ControlsBackend):
             )
             return (power, ActionSpec("start-discovery", "Find devices", ActionKind.OPERATION)) if powered else (power,)
         connected = bool(record.state.get("connected"))
-        return (
+        actions = [
             ActionSpec(
                 "set-device-connection",
                 "Disconnect" if connected else "Connect",
@@ -388,14 +396,27 @@ class FixtureBackend(ControlsBackend):
                 parameters={"desired_connected": not connected, "device_revision": self._revision(record)},
                 confirmation=f"Disconnect {record.title}?" if connected else "",
             ),
-        )
+        ]
+        if record.state.get("paired") and record.state.get("powered") and record.state.get("address"):
+            trusted = bool(record.state.get("trusted"))
+            actions.append(ActionSpec(
+                "set-device-trust", "Stop trusting device" if trusted else "Trust device", ActionKind.CONFIRM,
+                {"desired_trusted": not trusted}, "Change trust for this device?",
+            ))
+            actions.append(ActionSpec(
+                "forget-device", "Forget device", ActionKind.CONFIRM,
+                {"device_address": record.state["address"]},
+                "Remove this pairing from this adapter? You’ll need to pair again to reconnect.",
+                enabled=record.state.get("connected") is False, disabled_reason="Disconnect this device first",
+            ))
+        return tuple(actions)
 
     def execute(self, request: OperationRequest) -> OperationResult:
         self._ensure_open()
         record = self._records.get(request.target)
         if record is None:
             return OperationResult(ResultKind.UNAVAILABLE, "Target no longer exists")
-        if record.availability != Availability.AVAILABLE:
+        if record.availability != Availability.AVAILABLE and request.action_id != "forget-network":
             return OperationResult(ResultKind.UNAVAILABLE, "Target is unavailable")
         action = request.action_id
         parameters = dict(request.parameters)
@@ -408,6 +429,16 @@ class FixtureBackend(ControlsBackend):
                 "parameters": parameters,
             }
         )
+        if action in {"forget-network", "forget-device", "set-device-trust"}:
+            current = next((a for a in self.actions(record.ref) if a.action_id == action and a.enabled), None)
+            if not current or parameters != current.parameters or request.expected_revision != self._revision(record):
+                return OperationResult(ResultKind.ERROR, "Review the current target again")
+            if action == "set-device-trust":
+                record.state["trusted"] = parameters["desired_trusted"]
+                self._bump(record)
+                return OperationResult(ResultKind.COMPLETE, "Trust updated", self._snapshot_target(record))
+            del self._records[record.ref]
+            return OperationResult(ResultKind.COMPLETE, f"Forgot {record.title}.")
         if action in {"disconnect", "connect", "set-wifi-radio", "set-device-connection", "set-adapter-power"} and request.expected_revision != self._revision(record):
             return OperationResult(ResultKind.UNAVAILABLE, "Target state changed; refresh and review the action")
         if action in {"volume-up", "volume-down"}:

@@ -90,6 +90,141 @@ def action_row(frame, action_id):
 
 class ControlsFrontend(unittest.TestCase):
     speaker = TargetRef("bluetooth-device", "bluez:/org/bluez/hci0/dev_11_22_33_44_55_66")
+    guest = TargetRef("wifi-profile", "nm:uuid:guest-unavailable")
+
+    def forget_menu(self, utility):
+        app, backend = self.make(utility)
+        ref, action = self.speaker, "forget-device"
+        if utility == Utility.NETWORK:
+            ref, action = self.guest, "forget-network"
+            callback(app, 1, selected_target(TargetRef("saved-networks", "wifi")))
+        return app, backend, ref, action, callback(app, 1, selected_target(ref))
+
+    def test_forget_is_never_a_shortcut_or_a_default_and_binds_confirmation_to_the_item(self):
+        for utility in (Utility.BLUETOOTH, Utility.NETWORK):
+            with self.subTest(utility=utility):
+                app, backend, ref, action, frame = self.forget_menu(utility)
+                self.assertNotEqual(focused(frame)["action"], action)
+                if utility == Utility.NETWORK:
+                    self.assertEqual([r["action"] for r in row_info(frame)], ["details", action, "back"])
+                for code in (16, 17):
+                    for row in row_info(frame):
+                        frame = callback(app, code, row)
+                        self.assertNotIn(focused(frame)["action"], {action, "set-device-trust"})
+                frame = callback(app, 10, action_row(frame, action))
+                self.assertEqual(focused(frame)["action"], "details")
+                frame = callback(app, 1, action_row(frame, action))
+                self.assertEqual(app._resume_state.page, Page.CONFIRM)
+                cancel, confirm = row_info(frame)
+                self.assertEqual(focused(frame), cancel)
+                self.assertEqual(confirm["action"], action)
+                self.assertEqual(confirm["target"], ref.to_json())
+                self.assertEqual(confirm["revision"], backend.target(ref).revision)
+                self.assertIn("Forget " + backend.target(ref).title, parse_records(frame)[1])
+                identity = ("11:22:33:44:55:66 · hci0" if utility == Utility.BLUETOOTH
+                            else backend.target(ref).state["uuid"])
+                self.assertIn(identity, parse_records(frame)[1])
+                self.assertEqual(focused(callback(app, 16, cancel)), cancel)
+                self.assertEqual(focused(callback(app, 17, confirm)), confirm)
+                for change in ({"action": "disconnect"}, {"target": None}, {"revision": "stale"}):
+                    callback(app, 1, {**confirm, **change})
+                    self.assertEqual(app._resume_state.page, Page.CONFIRM)
+                result = callback(app, 1, cancel)
+                self.assertEqual(focused(result)["action"], "details")
+                self.assertFalse(app.reset_filter)
+                self.assertFalse(backend.events)
+                self.assertIsNotNone(backend.target(ref))
+                reopened = callback(app, 1, action_row(result, action))
+                self.assertNotEqual(row_info(reopened)[1]["review"], confirm["review"])
+                expired = callback(app, 1, confirm)
+                self.assertEqual(focused(expired)["decision"], "cancel")
+                self.assertFalse(backend.events)
+
+    def test_forget_clears_search_only_on_verified_success_and_rejects_old_approval(self):
+        for utility in (Utility.BLUETOOTH, Utility.NETWORK):
+            with self.subTest(utility=utility):
+                app, backend, ref, action, frame = self.forget_menu(utility)
+                review = callback(app, 1, action_row(frame, action))
+                approve = ScriptRequest(1, app._resume_state.payload(), row_info(review)[1])
+                result = app.handle(approve)
+                self.assertTrue(app.reset_filter)
+                self.assertIn("Forgot", result)
+                self.assertEqual(app._resume_state.page, Page.LIST)
+                self.assertIsNone(backend.target(ref))
+                self.assertFalse(any(row.get("ref") == ref.to_json() for row in row_info(result)))
+                self.assertNotEqual(row_info(result)[0]["ref"]["kind"], "find-devices")
+                app.handle(approve)
+                self.assertEqual(app._resume_state.page, Page.LIST)
+                self.assertEqual([(e["target"], e["action"]) for e in backend.events], [(ref.stable_id, action)])
+
+    def test_forget_stale_confirmation_or_failed_verification_never_resets_search_or_retries(self):
+        for utility in (Utility.NETWORK, Utility.BLUETOOTH):
+            for change in ("connected", "revised", "disappeared", "failed", "unverified"):
+                with self.subTest(change=change, utility=utility):
+                    app, backend, ref, action, frame = self.forget_menu(utility)
+                    review = callback(app, 1, action_row(frame, action))
+                    attempts = []
+
+                    def reject(request):
+                        attempts.append(request)
+                        if change == "unverified":
+                            del backend._records[ref]
+                        return OperationResult(ResultKind.ERROR, "Could not verify removal.")
+
+                    backend.execute = reject
+                    if change == "connected":
+                        # No revision bump. Recheck the live action as well as the revision.
+                        backend._records[ref].state["connected"] = True
+                    elif change == "revised":
+                        backend._bump(backend._records[ref])
+                    elif change == "disappeared":
+                        del backend._records[ref]
+                    result = callback(app, 1, row_info(review)[1])
+                    self.assertFalse(app.reset_filter)
+                    self.assertNotIn("Forgot ", result)
+                    if change in {"failed", "unverified"}:
+                        self.assertIn("Could not verify removal", result)
+                    else:
+                        self.assertIn("Nothing was forgotten", result)
+                    self.assertEqual(len(attempts), int(change in {"failed", "unverified"}))
+                    if app._resume_state.page == Page.TARGET:
+                        self.assertEqual(focused(result)["action"], "details")
+                        if change == "connected":
+                            self.assertIn("Disconnect", result)
+                            callback(app, 1, action_row(result, action))
+                            self.assertEqual(app._resume_state.page, Page.TARGET)
+                            self.assertFalse(attempts)
+                    else:
+                        self.assertEqual([r["row"] for r in row_info(result)], ["back"])
+
+    def test_forget_keeps_other_saved_profiles_and_escapes_display_text(self):
+        from dataclasses import replace
+        app, backend = self.make(Utility.NETWORK)
+        first = backend._records[self.guest]
+        first.title = "<b>Guest & Co.</b>\n\x1e"
+        other = TargetRef("wifi-profile", "second-profile")
+        backend._records[other] = replace(first, ref=other, state=dict(first.state, uuid=str(uuid.uuid4())))
+        callback(app, 10)
+        callback(app, 1, selected_target(TargetRef("saved-networks", "wifi")))
+        frame = callback(app, 1, selected_target(self.guest))
+        review = callback(app, 1, action_row(frame, "forget-network"))
+        self.assertIn("Forget &lt;b&gt;Guest &amp; Co.&lt;/b&gt;", parse_records(review)[1])
+        self.assertEqual(len(row_info(review)), 2)
+        result = callback(app, 1, row_info(review)[1])
+        self.assertEqual(app._resume_state.page, Page.SAVED)
+        self.assertEqual(focused(result)["ref"], other.to_json())
+        self.assertEqual(len(row_info(result)), 2)
+
+    def test_shared_profile_points_to_the_editor_and_a_missing_adapter_never_enables_connect(self):
+        app, backend = self.make(Utility.NETWORK)
+        backend._records[self.guest].state.update(private_profile=False)
+        backend.actions = lambda _ref: (ActionSpec("connect", "Connect", ActionKind.OPERATION),)
+        callback(app, 1, selected_target(TargetRef("saved-networks", "wifi")))
+        frame = callback(app, 1, selected_target(self.guest))
+        self.assertIn("Shared or managed profile", frame)
+        self.assertIn("nm-connection-editor", frame)
+        self.assertEqual([a["action"] for a in row_info(frame)], ["details", "back"])
+        self.assertFalse(backend.events)
 
     def test_two_enters_reconnect_a_known_device_and_extra_enter_stays_read_only(self):
         app, backend = self.make(Utility.BLUETOOTH)
@@ -113,13 +248,12 @@ class ControlsFrontend(unittest.TestCase):
         app, backend = self.make(Utility.BLUETOOTH)
         original = backend.actions
         backend.actions = lambda ref: (*original(ref),
-            ActionSpec("set-device-trust", "Stop trusting device", ActionKind.CONFIRM),
             ActionSpec("rescan", "Unavailable", ActionKind.OPERATION, enabled=False, disabled_reason="Unavailable"),
         )
         menu = callback(app, 1, selected_target(self.speaker))
         self.assertEqual([r["action"] for r in row_info(menu)],
-                         ["set-device-connection", "details", "set-device-trust", "rescan", "back"])
-        self.assertIn("\x1fnonselectable\x1ftrue", parse_records(menu)[3])
+                         ["set-device-connection", "details", "set-device-trust", "forget-device", "rescan", "back"])
+        self.assertIn("\x1fnonselectable\x1ftrue", parse_records(menu)[4])
         self.assertTrue(all("\x1fpermanent\x1ftrue" in row for row in parse_records(menu)))
         for code, start, expected in (
             (16, "set-device-trust", "back"), (17, "back", "details"),
@@ -289,9 +423,9 @@ class ControlsFrontend(unittest.TestCase):
             if ref.kind == "bluetooth-device":
                 del backend._records[ref]
         frame = callback(app, 10, selected)
-        find, adapter = row_info(frame)
+        adapter, find = row_info(frame)
         self.assertEqual(find["ref"]["kind"], "find-devices")
-        self.assertIn("\x00new-selection\x1f1\x1e", frame)
+        self.assertEqual(focused(frame), adapter)
         callback(app, 1, adapter)
         self.assertEqual(app._resume_state.page, Page.TARGET)
         self.assertFalse(backend.events)

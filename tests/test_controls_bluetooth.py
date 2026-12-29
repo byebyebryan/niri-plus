@@ -1,4 +1,5 @@
 import copy
+from dataclasses import replace
 from pathlib import Path
 import sys
 import unittest
@@ -8,7 +9,7 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components/desktop/lib"))
 from niri_plus_controls.bluetooth import ADAPTER, BATTERY, DEVICE, BluetoothBackend, BluetoothError, BluezBus
 from niri_plus_controls.inventory import PickerInventory
-from niri_plus_controls.model import Availability, OperationRequest, ResultKind
+from niri_plus_controls.model import ActionKind, Availability, OperationRequest, ResultKind
 
 
 class OwnedBluezPeer:
@@ -40,8 +41,12 @@ class OwnedBluezPeer:
     def objects(self):
         return self.owner(), copy.deepcopy(self.data)
 
-    def call(self, owner, path, interface, method):
+    def call(self, owner, path, interface, method, signature="()", values=()):
         assert owner == self.epoch
+        if method == "RemoveDevice":
+            self.calls.append((path, interface, method, signature, values))
+            del self.data[values[0]]
+            return ()
         self.calls.append((path, interface, method))
         return ()
 
@@ -90,6 +95,113 @@ class BluetoothContracts(unittest.TestCase):
         device = self.target("bluetooth-device")
         self.assertTrue(device.active)
         self.assertEqual(device.state["battery_percent"], 0)
+
+    def forget_request(self, target):
+        action = next(a for a in self.backend.actions(target.ref) if a.action_id == "forget-device")
+        self.assertEqual(action.kind, ActionKind.CONFIRM)
+        self.assertTrue(action.enabled)
+        return self.request(target, action.action_id, **action.parameters)
+
+    def test_forget_uses_the_reviewed_adapter_even_with_duplicate_names_and_addresses(self):
+        other = "/org/bluez/hci1"
+        twin = self.peer.device.replace(self.peer.adapter, other)
+        self.peer.data[other] = {ADAPTER: {"Address": "00:11:22:33:44:66", "Powered": True}}
+        self.peer.data[twin] = copy.deepcopy(self.peer.data[self.peer.device])
+        self.peer.data[twin][DEVICE]["Adapter"] = other
+        target = next(t for t in self.backend.snapshot().targets if t.state.get("adapter") == "hci0"
+                      and t.ref.kind == "bluetooth-device")
+        request = self.forget_request(target)
+        result = self.backend.execute(request)
+        self.assertEqual(result.kind, ResultKind.COMPLETE)
+        self.assertEqual(self.backend.execute(request), result)
+        self.assertEqual(self.backend.execute(replace(request, expected_revision="changed")).kind, ResultKind.ERROR)
+        self.assertEqual(self.peer.calls, [(self.peer.adapter, ADAPTER, "RemoveDevice", "(o)", (self.peer.device,))])
+        self.assertNotIn(self.peer.device, self.peer.data)
+        self.assertTrue(self.peer.data[twin][DEVICE]["Paired"])
+        self.assertIsNone(self.backend.target(target.ref))
+
+    def test_forget_rechecks_pairing_connection_and_identity_at_submission(self):
+        original = copy.deepcopy(self.peer.data)
+        for key, value in (("Paired", False), ("Connected", True), ("Connected", None), ("Trusted", True),
+                           ("Address", "11:22:33:44:55:66"), ("Alias", "Changed"), ("Adapter", "/gone"),
+                           ("controller", "00:00:00:00:00:01"), ("Powered", False), ("owner", ":fixture.2"),
+                           ("gone", None), ("parameters", None), ("revision", None)):
+            with self.subTest(key=key):
+                self.peer.data = copy.deepcopy(original)
+                self.peer.epoch = ":fixture.1"
+                request = self.forget_request(self.target("bluetooth-device"))
+                if key == "controller":
+                    self.peer.data[self.peer.adapter][ADAPTER]["Address"] = value
+                elif key == "Powered":
+                    self.peer.data[self.peer.adapter][ADAPTER][key] = value
+                elif key == "owner":
+                    self.peer.epoch = value
+                elif key == "gone":
+                    del self.peer.data[self.peer.device]
+                elif key == "parameters":
+                    request = replace(request, parameters={"device_address": "11:22:33:44:55:66"})
+                elif key == "revision":
+                    request = replace(request, expected_revision="previous")
+                else:
+                    self.peer.data[self.peer.device][DEVICE][key] = value
+                self.assertEqual(self.backend.execute(request).kind, ResultKind.ERROR)
+                self.assertFalse(self.peer.calls)
+
+    def test_forget_is_disabled_for_connected_and_pending_devices_and_absent_without_an_address(self):
+        target = self.target("bluetooth-device")
+        request = self.forget_request(target)
+        result = self.backend.execute(self.request(target, "set-device-connection", desired_connected=True))
+        self.assertEqual(result.kind, ResultKind.PENDING)
+        self.assertEqual(self.backend.execute(request).kind, ResultKind.ERROR)
+        self.peer.data[self.peer.device][DEVICE]["Connected"] = True
+        action = next(a for a in self.backend.actions(target.ref) if a.action_id == "forget-device")
+        self.assertFalse(action.enabled)
+        self.assertIn("Disconnect", action.disabled_reason)
+        self.peer.data[self.peer.device][DEVICE].update(Connected=False, Address="Unknown")
+        current = self.target("bluetooth-device")
+        self.assertNotIn("forget-device", [a.action_id for a in self.backend.actions(current.ref)])
+        self.assertEqual(self.peer.calls, [(self.peer.device, DEVICE, "Connect")])
+
+    def test_forget_verifies_the_reply_and_pairing_even_on_immediate_rediscovery(self):
+        original = copy.deepcopy(self.peer.data)
+        for scenario in ("same", "missing adapter", "new adapter", "adapter off", "unknown", "new owner",
+                         "moved", "bad reply", "timeout", "unpaired"):
+            with self.subTest(scenario=scenario):
+                self.peer.data = copy.deepcopy(original)
+                self.peer.epoch = ":fixture.1"
+                request = self.forget_request(self.target("bluetooth-device"))
+
+                def remove(*args):
+                    if scenario == "timeout":
+                        raise BluetoothError("private diagnostic")
+                    if scenario == "missing adapter":
+                        self.peer.data.clear()
+                    if scenario == "new adapter":
+                        del self.peer.data[self.peer.device]
+                        self.peer.data[self.peer.adapter][ADAPTER]["Address"] = "00:11:22:33:44:66"
+                    if scenario == "adapter off":
+                        del self.peer.data[self.peer.device]
+                        self.peer.data[self.peer.adapter][ADAPTER]["Powered"] = False
+                    if scenario == "unknown":
+                        del self.peer.data[self.peer.device][DEVICE]["Paired"]
+                    if scenario == "new owner":
+                        del self.peer.data[self.peer.device]
+                        self.peer.epoch = ":fixture.2"
+                    if scenario == "moved":
+                        self.peer.data[self.peer.device + "_other"] = self.peer.data.pop(self.peer.device)
+                    if scenario == "bad reply":
+                        del self.peer.data[self.peer.device]
+                        return (False,)
+                    if scenario == "unpaired":
+                        self.peer.data[self.peer.device][DEVICE]["Paired"] = False
+                    return ()
+
+                with mock.patch.object(self.peer, "call", side_effect=remove) as call:
+                    result = self.backend.execute(request)
+                    self.assertEqual(result.kind, ResultKind.COMPLETE if scenario == "unpaired" else ResultKind.ERROR)
+                    self.assertNotIn("private diagnostic", result.message)
+                    self.assertEqual(self.backend.execute(request), result)
+                    call.assert_called_once()
 
     def test_duplicate_aliases_show_the_exact_address_and_adapter_on_review(self):
         other = "/org/bluez/hci1"

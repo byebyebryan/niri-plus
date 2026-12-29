@@ -157,7 +157,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/action_menu.py",
-      "sha256": "a8adb8b1222382abb4fbe89465aaea83d06a57b8735cd36b0bc07534c4c694f6",
+      "sha256": "354f3ce2decfddf6b34499a21e93c391c8a71db45addf49f8311b012484787c2",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
@@ -168,7 +168,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/app.py",
-      "sha256": "1f0507815fdaeffce9ea24e9b5c9cf22885a913d4daac3ef2f0a174b166f765f",
+      "sha256": "aee60ae8450be4c8b9e6f7af022138184e62b779f5d36a777862d06805844b55",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
@@ -201,7 +201,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/bluetooth.py",
-      "sha256": "b7297bd1dd5a0b3f4820018c80140c5356f14828b9e2ec9a0e10f53e691098fc",
+      "sha256": "cd5b24b1b0a3140c83531e3259dd3beeca128dc6a8ca2953a575bc5d37e2ad0b",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
@@ -223,7 +223,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/fixture.py",
-      "sha256": "c554d0a29e96253379e27ab0f087add6415bf2b992693465e77634bd08a12f8e",
+      "sha256": "e132a4511af1eed9e4955833aee14d9ab82e008387328a7acbf2af014746da8f",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
@@ -234,7 +234,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/inventory.py",
-      "sha256": "8d6fdfa1f6f6b1ad4000fcca5b494dab52adf706ace1689c3b4e3c7ddc54530d",
+      "sha256": "6c946db5e7b686661190e5a7aa7806f6df403332d2487d61d0e53405b2a30873",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
@@ -256,7 +256,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/network.py",
-      "sha256": "6b588586bc32adb167da5707260ee64d96376752cfff37ae2f5195143476538f",
+      "sha256": "d8ce99dd217778e1803899fd890d76dcd1abddb3e256bad04584412dc5898d48",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
@@ -289,7 +289,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/rofi.py",
-      "sha256": "d8b0e7c46df2e78e232f0027ada93097f7d85dd6c42dae94499b38f3b3f72693",
+      "sha256": "9f1721940f20398f2546374f053ebc54399c2ec8ce2f7f74826cc2c6020df4f2",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,
@@ -300,7 +300,7 @@
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/runtime.py",
-      "sha256": "6747e0166125d24e2ba8db6fde66ccd09a715d54531654d1f6625f43ea4cf5cb",
+      "sha256": "1b1a3aa90ba6b5a949137f6dceeb820f35a0c663b638012c711fa7baa8fad45d",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,

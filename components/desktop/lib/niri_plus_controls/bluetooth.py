@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 import threading
 import time
 from typing import Callable
@@ -171,6 +172,7 @@ class _Record:
     path: str
     adapter_path: str
     properties: dict
+    adapter_address: str = ""
 
 
 @dataclass
@@ -319,7 +321,8 @@ class BluetoothBackend:
                                         _digest([identity, title, state]), status=status, active=connected is True,
                                         filter_terms=(state["adapter"], address, "unpaired" if paired is False else pairing),
                                         state=state, facts=facts)
-                records[ref] = _Record(target, owner, path, adapter_path, properties)
+                records[ref] = _Record(target, owner, path, adapter_path, properties,
+                                       str(adapters[adapter_path].get("Address") or ""))
                 if paired is False and connected is False:
                     self._seen[ref] = _Sighting(adapter_ref, path, target)
                 else:
@@ -423,16 +426,72 @@ class BluetoothBackend:
             actions.append(ActionSpec("set-device-connection", "Connect" if desired else "Disconnect",
                                ActionKind.OPERATION if desired else ActionKind.CONFIRM,
                                {"desired_connected": desired, "device_revision": target.revision},
-                               confirmation="" if desired else f"Disconnect {target.title} on {state['adapter']}? Pairing and trust stay."))
+                               confirmation="" if desired else f"Disconnect {target.title[:160]} on {state['adapter']}? Pairing and trust stay."))
         if state["paired"] is False:
             actions.append(ActionSpec("pair-device", "Pair", ActionKind.CONFIRM,
-                                      confirmation=f"Pair {target.title} on {state['adapter']}? Check its address in Details. Pairing may connect it; trust stays unchanged."))
+                                      confirmation=f"Pair {target.title[:160]} on {state['adapter']}? Check its address in Details. Pairing may connect it. Trust stays unchanged."))
         elif state["paired"] is True:
             desired = not state["trusted"]
             actions.append(ActionSpec("set-device-trust", "Trust device" if desired else "Stop trusting device", ActionKind.CONFIRM,
                                       {"desired_trusted": desired},
-                                      confirmation=f"{'Trust' if desired else 'Stop trusting'} {target.title} on {state['adapter']}? Trust permits future connections without asking; pairing and connection stay unchanged."))
+                                      confirmation=f"{'Trust' if desired else 'Stop trusting'} {target.title[:160]} on {state['adapter']}? Trust permits future connections without asking. Pairing and connection stay unchanged."))
+            record = self._records.get(ref)
+            forget = self._forget_action(record) if record and record.target == target else None
+            if forget:
+                actions.append(forget)
         return target, tuple(actions)
+
+    def _forget_action(self, record: _Record) -> ActionSpec | None:
+        target = record.target
+        state = target.state
+        address = state.get("address")
+        if (target.ref.kind != "bluetooth-device" or target.availability != Availability.AVAILABLE
+                or state.get("powered") is not True or state.get("paired") is not True
+                or record.properties.get("AddressType") not in {"public", "random"}
+                or not record.path.startswith(record.adapter_path + "/")
+                or not all(re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", value or "")
+                           for value in (record.adapter_address, address))):
+            return None
+        reason = ""
+        if state["connected"] is not False:
+            reason = "Disconnect this device first"
+        elif any(p.owner == record.owner and p.path == record.path for p in self._pending.values()):
+            reason = "Wait for the current Bluetooth request to finish"
+        return ActionSpec(
+            "forget-device", "Forget device", ActionKind.CONFIRM,
+            {"device_address": address, "adapter_address": record.adapter_address},
+            "Remove this pairing from this adapter? You’ll need to pair again to reconnect.",
+            enabled=not reason, disabled_reason=reason,
+        )
+
+    def _forget_device(self, record: _Record, request: OperationRequest) -> OperationResult:
+        action = self._forget_action(record)
+        if (not action or not action.enabled or request.expected_revision != record.target.revision
+                or request.parameters != action.parameters):
+            raise BluetoothError("Device changed. Review the pairing and connection again.")
+        uncertain = OperationResult(ResultKind.ERROR, "Could not verify pairing removal. Refresh Bluetooth.")
+        try:
+            reply = self.peer.call(record.owner, record.adapter_path, ADAPTER, "RemoveDevice", "(o)", (record.path,))
+            owner, objects = self.peer.objects()
+            adapter = objects.get(record.adapter_path, {}).get(ADAPTER, {})
+            if (reply != () or owner != record.owner or len(objects) > 4096 or adapter.get("Powered") is not True
+                    or adapter.get("Address") != record.adapter_address):
+                return uncertain
+            # A nearby device can reappear immediately as an unpaired
+            # discovery. A lost adapter or an unknown pairing is not proof.
+            for path, interfaces in objects.items():
+                device = interfaces.get(DEVICE)
+                if path == record.path and (not device or device.get("Adapter") != record.adapter_path
+                                            or device.get("Address") != action.parameters["device_address"]):
+                    return uncertain
+                if (device and device.get("Adapter") == record.adapter_path
+                        and str(device.get("Address")).upper() == action.parameters["device_address"].upper()
+                        and (device.get("Paired") is not False or device.get("Connected") is not False)):
+                    return uncertain
+        except Exception:
+            return uncertain
+        self._seen.pop(request.target, None)
+        return OperationResult(ResultKind.COMPLETE, f"Forgot ‘{record.target.title[:160]}’. Pair again to reconnect.")
 
     def _start_discovery(self, record, request):
         ref = record.target.ref
@@ -521,14 +580,17 @@ class BluetoothBackend:
     def execute(self, request: OperationRequest):
         if self._closed:
             return OperationResult(ResultKind.UNAVAILABLE, "Bluetooth controls are closed")
-        signature = _digest([request.invocation_id, request.target.to_json(), request.action_id, dict(request.parameters)])
+        signature = _digest([request.invocation_id, request.target.to_json(), request.action_id,
+                             request.expected_revision, dict(request.parameters)])
         previous = self._results.get(request.request_id)
         if previous:
             return previous[1] if previous[0] == signature else OperationResult(ResultKind.ERROR, "Request identity was reused for another operation")
         try:
             record = self._record(request.target)
             state = record.target.state
-            if request.action_id == "set-adapter-power" and request.target.kind == "bluetooth-adapter":
+            if request.action_id == "forget-device":
+                result = self._forget_device(record, request)
+            elif request.action_id == "set-adapter-power" and request.target.kind == "bluetooth-adapter":
                 desired = request.parameters.get("desired_on")
                 if type(desired) is not bool or type(state["powered"]) is not bool:
                     raise BluetoothError("Bluetooth power requires an explicit desired state")

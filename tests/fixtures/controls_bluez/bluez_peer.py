@@ -300,6 +300,11 @@ class BluezPeer:
             self.adapter_properties["Discovering"] = any(self.discoveries.values())
             self.counters["stop_discovery"] += 1
         elif method == "RemoveDevice":
+            path, = parameters.unpack()
+            if path not in self.devices or self.devices[path]["properties"]["Adapter"] != self.adapter_path:
+                invocation.return_dbus_error("org.bluez.Error.DoesNotExist", "No such device on this adapter")
+                return
+            del self.devices[path]
             self.counters["remove_device"] += 1
         else:
             invocation.return_dbus_error("org.bluez.Error.NotSupported", "Unsupported Adapter1 method")

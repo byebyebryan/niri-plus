@@ -51,7 +51,9 @@ class PickerInventory:
                 ))
             # Keep the first results and current devices above discovery.
             index = min(2, sum(t.active or t.state.get("paired") is False for t in entries))
-            if entries and entries[0].ref.kind == "bluetooth-device":
+            # Rofi can focus row zero on restart, including after forgetting
+            # the last device. Keep an ordinary entry ahead of Find devices.
+            if entries:
                 index = max(1, index)
             return cls((*entries[:index], *shortcuts, *entries[index:]), discovery=discovery)
         return cls(entries)

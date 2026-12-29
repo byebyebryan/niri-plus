@@ -265,6 +265,8 @@ class NetworkBackend:
         self._timeout = max(0.25, min(float(timeout), 20.0))
         self._nodes: dict[TargetRef, _Node] = {}
         self._profiles_by_uuid: dict[str, object] = {}
+        self._profile_keys: tuple[tuple[str, str], ...] = ()
+        self._active_profiles: set[str] = set()
         self._device_by_path: dict[str, object] = {}
         self._listed_profiles: dict[str, set[str]] = {}
         self._active_by_path: dict[str, object] = {}
@@ -353,8 +355,10 @@ class NetworkBackend:
         owner, epoch = self._owner_epoch()
         try:
             devices = list(_method(self._client, "get_devices", default=[]) or [])
-            profiles = list(_method(self._client, "get_connections", default=[]) or [])
-            actives = list(_method(self._client, "get_active_connections", default=[]) or [])
+            # A missing cache must never be interpreted as proof of removal
+            # or as evidence that a saved profile is idle.
+            profiles = list(self._client.get_connections())
+            actives = list(self._client.get_active_connections())
         except Exception as error:
             raise NetworkError("NetworkManager inventory could not be read") from error
         if len(devices) > 1024 or len(profiles) > 4096 or len(actives) > 4096:
@@ -385,6 +389,7 @@ class NetworkBackend:
             for path, device in self._device_by_path.items()
         }
         self._profiles_by_uuid = {}
+        self._profile_keys = tuple((self._profile_uuid(p), _path(p)) for p in profiles)
         for profile in profiles:
             uuid_value = _method(profile, "get_uuid", default=None)
             setting = self._connection_setting(profile)
@@ -392,6 +397,12 @@ class NetworkBackend:
             if isinstance(uuid_value, str) and profile_type in {_WIFI_CONNECTION_TYPE, _ETHERNET_CONNECTION_TYPE, _VPN_CONNECTION_TYPE}:
                 self._profiles_by_uuid[uuid_value] = profile
         self._active_by_path = {_path(active): active for active in actives if _path(active)}
+        # Include even pathless activations and uses on other adapters.
+        self._active_profiles = set()
+        for active in actives:
+            if _method(active, "get_state") != _ACTIVE_DEACTIVATED:
+                profile = _method(active, "get_connection")
+                self._active_profiles.update((self._active_profile_uuid(active), self._profile_uuid(profile), _path(profile)))
         self._owner, self._epoch = owner, epoch
         self._nodes = {}
         radio_enabled = bool(_method(self._client, "wireless_get_enabled", default=_prop(self._client, "wireless_enabled", False)))
@@ -959,6 +970,7 @@ class NetworkBackend:
             target_devices = [None]
         nodes: list[_Node] = []
         fingerprint = self._profile_fingerprint(profile)
+        private = _method(connection, "get_property", "permissions") == [f"user:{self._username}:"]
         for device in target_devices:
             device_path = _path(device) if device is not None else ""
             display_interface = str(_method(device, "get_iface", default=interface or "Adapter unavailable")) if device is not None else (interface or "Adapter unavailable")
@@ -985,15 +997,19 @@ class NetworkBackend:
             facts = (
                 DetailFact("Profile", name), DetailFact("SSID", _display_ssid(raw_ssid)),
                 DetailFact("Adapter", display_interface), DetailFact("Security", security_label),
+                DetailFact("Profile access", "Only this user" if private else "Shared or managed"),
                 DetailFact("Credential storage", self._credential_storage(secret_flags, profile_type)),
                 DetailFact("Autoconnect", "Enabled" if bool(_method(connection, "get_autoconnect", default=False)) else "Disabled"),
                 *(self._device_network_facts(device) if connected and device is not None else ()),
             )
+            # The ref already identifies the row kind. Leave room for both
+            # active paths and the associated BSSID and signal in the bounded state.
             state = {
-                "kind": "profile", "uuid": uuid_value, "profile_path": path, "ssid_hex": raw_ssid.hex(),
+                "uuid": uuid_value, "profile_path": path, "ssid_hex": raw_ssid.hex(),
                 "interface": display_interface,
                 "security": profile_type, "storage_flags": secret_flags, "saved": True, "new_wifi": False,
                 "active_state": state_value, "connected": connected, "connection_type": _WIFI_CONNECTION_TYPE,
+                "private_profile": private,
             }
             if device_path:
                 state["device_path"] = device_path
@@ -1193,6 +1209,64 @@ class NetworkBackend:
         return target, self._actions_for_node(self._nodes[ref]) if target else ()
 
     def _actions_for_node(self, node: _Node) -> Sequence[ActionSpec]:
+        actions = self._connection_actions(node)
+        if node.target.ref.kind == "wifi-profile":
+            forget = self._forget_action(node)
+            if forget:
+                return (*actions, forget)
+        return actions
+
+    def _forget_action(self, node: _Node) -> ActionSpec | None:
+        """A private saved profile can outlive every adapter that uses it."""
+        profile = node.profile
+        key, path = self._profile_uuid(profile), _path(profile)
+        if (node.security not in {"open", "wpa-psk", "sae"} or not path or not node.target.state["private_profile"]
+                or sum(u == key or p == path for u, p in self._profile_keys) != 1):
+            return None
+        try:
+            setting = self._connection_setting(profile)
+            if (str(uuid.UUID(key)) != key or setting.get_uuid() != key
+                    or setting.get_property("read-only") is not False
+                    or profile.get_visible() is not True or profile.get_unsaved() is not False
+                    or int(profile.get_flags()) != 0 or profile.get_setting_802_1x() is not None
+                    or not self._profile_fingerprint(profile)):
+                return None
+            version = profile.get_version_id()
+            if type(version) is not int or version <= 0:
+                return None
+            NM = self._need_modules().NM
+            permission = self._client.get_permission_result(NM.ClientPermission.SETTINGS_MODIFY_OWN)
+        except (AttributeError, TypeError, ValueError, RuntimeError):
+            return None
+        reason = ""
+        if key in self._active_profiles or path in self._active_profiles:
+            reason = "Disconnect this profile on every adapter first"
+        elif self._profile_request_pending(key):
+            reason = "Wait for the current connection request to finish"
+        elif permission not in {NM.ClientPermissionResult.YES, NM.ClientPermissionResult.AUTH}:
+            reason = "NetworkManager has not granted permission to change this profile"
+        return ActionSpec(
+            "forget-network", "Forget network", ActionKind.CONFIRM,
+            {"profile_uuid": key, "profile_path": path, "profile_version": str(version)},
+            "Remove this saved profile for all adapters?"
+            + ("" if node.security == "open" else " You may need the password to reconnect."),
+            enabled=not reason, disabled_reason=reason,
+        )
+
+    def _profile_request_pending(self, key: str) -> bool:
+        for op in self._operations.values():
+            if op.epoch != self._epoch or op.profile_uuid != key or op.error:
+                continue
+            if op.waiting_secret or op.secret_request or (op.submitted and not op.accepted):
+                return True
+            # The method can return an activation before it is listed in
+            # get_active_connections(). Do not delete in that interval.
+            if (op.active is not None and op.kind != "disconnect"
+                    and _method(op.active, "get_state") not in {_ACTIVE_ACTIVATED, _ACTIVE_DEACTIVATED}):
+                return True
+        return False
+
+    def _connection_actions(self, node: _Node) -> Sequence[ActionSpec]:
         if node.kind == "radio":
             if node.target.availability != Availability.AVAILABLE:
                 return ()
@@ -1371,6 +1445,8 @@ class NetworkBackend:
             return OperationResult(ResultKind.ERROR, "Request identity was reused for a different network operation.")
         try:
             node, action, parameters = self._validated_action(request)
+            if request.action_id == "forget-network":
+                return self._cache_result(request, self._forget_network(node, parameters))
             if request.action_id == "set-wifi-radio":
                 desired_on = parameters.get("desired_on")
                 if type(desired_on) is not bool:
@@ -1421,6 +1497,37 @@ class NetworkBackend:
         if persistence == "saved":
             return "NetworkManager manages this profile's credential storage."
         return "NetworkManager will store this password in the new per-user profile."
+
+    def _forget_network(self, node: _Node, parameters: Mapping[str, object]) -> OperationResult:
+        profile = node.profile
+        key = str(parameters["profile_uuid"])
+        path = str(parameters["profile_path"])
+        owner = (self._owner, self._epoch)
+        if (self._owner_epoch() != owner or self._profiles_by_uuid.get(key) is not profile
+                or _path(profile) != path or self._profile_uuid(profile) != key):
+            raise NetworkError("The saved profile changed. Review it again.")
+        uncertain = OperationResult(ResultKind.ERROR, "Could not verify profile removal. Refresh Saved networks.")
+        try:
+            cancellable = self._need_modules().Gio.Cancellable.new()
+            self._runtime.push()
+            try:
+                removed = self._runtime.run_async(
+                    lambda done: profile.delete_async(cancellable, done, None),
+                    profile.delete_finish, timeout=min(self._timeout, 3.0), cancellable=cancellable,
+                )
+            finally:
+                self._runtime.pop()
+            self._fresh()
+        except Exception:
+            # A timeout can still be followed by a successful deletion. Never
+            # retry or expose a raw libnm error to the picker.
+            return uncertain
+        if (removed is not True or (self._owner, self._epoch) != owner
+                or any(u == key or p == path for u, p in self._profile_keys)
+                or key in self._active_profiles or path in self._active_profiles):
+            return uncertain
+        self._retry_profiles.discard(key)
+        return OperationResult(ResultKind.COMPLETE, f"Forgot the saved Wi-Fi profile ‘{node.target.title[:160]}’.")
 
     def _connect_saved(self, request: OperationRequest, node: _Node, parameters: Mapping[str, object]) -> OperationResult:
         # Both a profile row and a uniquely matched AP name one exact profile

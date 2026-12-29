@@ -289,6 +289,23 @@ def run_proof(lib_dir: Path) -> dict[str, object]:
         require(service.stats()["connected"][devices[5]["path"]] is True, "the native Connect result was rolled back")
         stages.append("Connect async cancellation stops observation without rollback")
 
+        # Only an explicitly reviewed pairing may reach Adapter1.RemoveDevice.
+        connected = find_target(backend, "bluetooth-device", title="Connect fixture")
+        blocked = next(a for a in backend.actions(connected.ref) if a.action_id == "forget-device")
+        require(not blocked.enabled and backend.execute(request(invocation_id, connected, blocked)).kind == ResultKind.ERROR,
+                "a connected device could be removed")
+        chosen = find_target(backend, "bluetooth-device", title="Confirm fixture")
+        forget = next(a for a in backend.actions(chosen.ref) if a.action_id == "forget-device")
+        require(forget.kind == ActionKind.CONFIRM and forget.enabled, "Forget must be a separate confirmation")
+        removal = request(invocation_id, chosen, forget)
+        result = backend.execute(removal)
+        require(result.kind == ResultKind.COMPLETE and backend.execute(removal) == result, "Forget was not verified")
+        require(service.counters["remove_device"] == 1 and service.counters["disconnect"] == 0,
+                "Forget issued another removal or disconnected a device")
+        require(set(service.stats()["paired"]) == {d["path"] for d in devices} - {devices[2]["path"]},
+                "Forget removed the wrong object")
+        stages.append("Forget sends one adapter-scoped RemoveDevice and verifies the exact pairing is gone")
+
         # A second sender's discovery reference survives the backend's close.
         adapter = find_target(backend, "bluetooth-adapter")
         require(backend.cancel(discovery).kind == ResultKind.COMPLETE, "could not finish the owned discovery")

@@ -803,6 +803,62 @@ def native_inventory_navigation(utility, xtest, env, temp, theme, appearance):
     finish_menu(process, trace, stderr, stream, xtest, env)
 
 
+def native_forget(utility, xtest, env, temp, theme, appearance):
+    process, trace, stderr, stream, _ = start_menu(utility, temp, env, theme, appearance)
+    wifi = utility == Utility.NETWORK
+    action = "forget-network" if wifi else "forget-device"
+    identity = "fe8f64ea-6b84-414d-a884-a05813c7d078" if wifi else "11:22:33:44:55:66 · hci0"
+
+    def press(key, page):
+        return press_and_wait(xtest, trace, key, lambda item: item["state"]["page"] == page,
+                              process=process, stderr=stderr)
+
+    xtest.type_text("guest" if wifi else "speaker")
+    time.sleep(0.15)
+    if wifi:
+        press("Return", "saved")
+    leaf = press("Return", "target")
+    selected = leaf["state"]["target"]
+    if not wifi:
+        xtest.tap("Down")  # Connect to Details
+        xtest.tap("Down")  # Details to Stop trusting
+    skipped = press("Tab", "target")
+    if skipped["state"]["action_id"] != "back" or skipped["backend_events"]:
+        raise RuntimeError("Tab offered Forget or executed an action")
+    previous = key_callback(xtest, trace, retv=17, selected="previous", process=process, stderr=stderr)
+    if previous["state"]["action_id"] != "details":
+        raise RuntimeError("Shift+Tab did not skip infrequent operations")
+    for cancel in (True, False):
+        for _ in range(1 if wifi else 2):
+            xtest.tap("Down")
+        review = press("Return", "confirm")
+        if review["state"]["pending_action"] != action or not frame_contains(review, identity) or review["backend_events"]:
+            raise RuntimeError("Forget did not review the exact target before submission")
+        if cancel:
+            press("Tab", "confirm")
+            result = press("Return", "target")
+            if (result["selected"].get("decision") != "cancel" or result["backend_events"]
+                    or result["state"]["action_id"] != "details" or result["state"]["target"] != selected):
+                raise RuntimeError("Cancel changed a fixture or left a destructive action selected")
+    before = callback_count(trace)
+    xtest.tap("Down")
+    xtest.tap("Return")
+    result = wait_callback(trace, after=before, process=process, stderr_path=stderr,
+                           predicate=lambda item: item["retv"] == 0 and item["state"]["page"] == "list")
+    launches = [item["pending_timeout"] for item in read_trace(trace) if item["event"] == "rofi-launch"]
+    operations = [(e["target"], e["action"]) for e in result["backend_events"] if e["event"] == "execute"]
+    if (operations != [(selected["stable_id"], action)] or launches != [False, False]
+            or not frame_contains(result, "Forgot")
+            or any(r["info"].get("ref") == selected for r in parse_frame_rows(result["frame"]))):
+        raise RuntimeError("Forget did not remove exactly one item and reopen the refreshed list")
+    # The old search matched only the removed target. Enter must now open
+    # another ordinary item, with no new native request or discovery.
+    opened = press("Return", "target")
+    if opened["state"]["target"] == selected or opened["backend_events"] != result["backend_events"]:
+        raise RuntimeError("The obsolete filter or an unintended action survived removal")
+    finish_menu(process, trace, stderr, stream, xtest, env)
+
+
 def native_bluetooth_reconnect(xtest, env, temp, theme, appearance):
     process, trace, stderr, stream, _ = start_menu(Utility.BLUETOOTH, temp, env, theme, appearance)
     xtest.type_text("speaker")
@@ -922,9 +978,11 @@ def main():
                 native_network_duplicate_and_connect(xtest, env, temp, theme, appearance)
                 native_network_confirmation_and_password_escape(xtest, env, temp, theme, appearance)
                 native_inventory_navigation(Utility.NETWORK, xtest, env, temp, theme, appearance)
+                native_forget(Utility.NETWORK, xtest, env, temp, theme, appearance)
             if args.only in {"all", "bluetooth"}:
                 native_inventory_navigation(Utility.BLUETOOTH, xtest, env, temp, theme, appearance)
                 native_bluetooth_reconnect(xtest, env, temp, theme, appearance)
+                native_forget(Utility.BLUETOOTH, xtest, env, temp, theme, appearance)
             if args.only in {"all", "audio"}:
                 native_audio_adjustments(xtest, env, temp, theme, appearance)
         finally:

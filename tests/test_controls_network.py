@@ -63,6 +63,20 @@ class FakeProfile:
         self.client = None
         self.delete_calls = 0
         self.has_802_1x = has_802_1x
+        self.version = 1
+        self.flags = 0
+
+    def get_visible(self):
+        return True
+
+    def get_unsaved(self):
+        return False
+
+    def get_flags(self):
+        return self.flags
+
+    def get_version_id(self):
+        return self.version
 
     def get_path(self):
         return self.path
@@ -348,6 +362,11 @@ class FakeClient:
     def get_connections(self):
         return list(self.profiles)
 
+    def get_permission_result(self, permission):
+        if permission == NM.ClientPermission.SETTINGS_MODIFY_OWN:
+            return NM.ClientPermissionResult.YES
+        return NM.ClientPermissionResult.NO
+
     def get_active_connections(self):
         return list(self.actives)
 
@@ -480,6 +499,155 @@ class NetworkBackendContracts(unittest.TestCase):
             if target.ref.kind == kind and (title_contains is None or title_contains in target.title)
         )
 
+    @staticmethod
+    def personal(**kwargs):
+        profile = make_profile(**kwargs)
+        profile.get_setting_connection().set_property("permissions", ["user:fixture-user:"])
+        return profile
+
+    def review_forget(self, backend, profile):
+        target = next(t for t in backend.snapshot().targets if t.state.get("uuid") == profile.get_uuid())
+        action = next(a for a in backend.actions(target.ref) if a.action_id == "forget-network")
+        self.assertEqual(action.kind, ActionKind.CONFIRM)
+        self.assertTrue(action.enabled)
+        return target, self.request(target, action.action_id, action.parameters)
+
+    def test_forget_removes_one_uuid_across_adapters_and_preserves_the_same_named_sibling(self):
+        for mode in ("online", "radio off", "no adapter"):
+            with self.subTest(mode=mode):
+                first, other = self.personal(), self.personal()
+                devices = [FakeDevice("/d/a", "wifi0"), FakeDevice("/d/b", "wifi1")] if mode != "no adapter" else []
+                client = FakeClient(devices, [first, other], wifi=mode != "radio off")
+                first.client = other.client = client
+                backend = self.make_backend(client)
+                target, request = self.review_forget(backend, first)
+                if mode != "online":
+                    self.assertEqual(target.availability, Availability.UNAVAILABLE)
+                    self.assertEqual([a.action_id for a in backend.actions(target.ref)], ["forget-network"])
+                self.assertEqual(request.parameters["profile_uuid"], first.get_uuid())
+                self.assertEqual(request.parameters["profile_path"], first.path)
+                result = backend.execute(request)
+                self.assertEqual(result.kind, ResultKind.COMPLETE)
+                self.assertEqual(backend.execute(request), result)
+                self.assertEqual((first.delete_calls, other.delete_calls), (1, 0))
+                self.assertEqual(client.profiles, [other])
+                self.assertFalse(client.activation_calls or client.deactivation_calls)
+                self.assertEqual({t.state["uuid"] for t in backend.snapshot().targets
+                                  if t.ref.kind == "wifi-profile"}, {other.get_uuid()})
+
+    def test_forget_is_exclusive_to_editable_persistent_personal_wifi_profiles(self):
+        profiles = [make_profile(), make_ethernet_profile(), make_vpn_profile(),
+                    self.personal(hidden=True), self.personal(has_802_1x=True),
+                    self.personal(security="wpa-eap"), self.personal(mode="ap")]
+        for flags in (1, 2, 4, 8):
+            profile = self.personal()
+            profile.flags = flags
+            profiles.append(profile)
+        for permissions in (["user:someone-else:"], ["user:fixture-user:", "user:someone-else:"]):
+            profile = self.personal()
+            profile.get_setting_connection().set_property("permissions", permissions)
+            profiles.append(profile)
+        for getter, value in (("get_visible", False), ("get_unsaved", True)):
+            profile = self.personal()
+            setattr(profile, getter, lambda value=value: value)
+            profiles.append(profile)
+        unversioned = self.personal()
+        unversioned.version = 0
+        profiles.append(unversioned)
+        readonly = self.personal()
+        readonly.get_setting_connection().set_property("read-only", True)
+        profiles.append(readonly)
+        ap = FakeAP("/ap/one", b"unrelated", "00:00:00:00:00:01")
+        backend = self.make_backend(FakeClient([FakeDevice("/d/a", "wifi0", [ap])], profiles))
+        for item in backend.snapshot().targets:
+            self.assertNotIn("forget-network", [a.action_id for a in backend.actions(item.ref)], item.title)
+
+    def test_forget_rechecks_all_adapters_pending_requests_and_current_authorization(self):
+        for change in ("activating", "connected", "disconnecting", "unknown", "pending", "denied",
+                       "modified", "new version", "shared", "owner", "path", "duplicate", "wrong parameters"):
+            with self.subTest(change=change):
+                profile = self.personal(interface="wifi0")
+                wifi0, wifi1 = FakeDevice("/d/a", "wifi0"), FakeDevice("/d/b", "wifi1")
+                client = FakeClient([wifi0, wifi1], [profile])
+                backend = self.make_backend(client)
+                target, request = self.review_forget(backend, profile)
+                states = {"activating": 1, "connected": 2, "disconnecting": 3, "unknown": 0}
+                if change in states:
+                    client.actives = [FakeActive("", profile, wifi1, state=states[change])]
+                    action = next(a for a in backend.actions(target.ref) if a.action_id == "forget-network")
+                    self.assertFalse(action.enabled)
+                    self.assertIn("Disconnect", action.disabled_reason)
+                elif change == "pending":
+                    backend._retry_profiles.add(profile.get_uuid())
+                    connect = backend.actions(target.ref)[0]
+                    result = backend.execute(self.request(target, "connect", connect.parameters))
+                    self.assertEqual(result.kind, ResultKind.NEEDS_SECRET)
+                elif change == "denied":
+                    client.get_permission_result = lambda _permission: NM.ClientPermissionResult.NO
+                elif change == "modified":
+                    profile.get_setting_connection().set_property("autoconnect", True)
+                elif change == "new version":
+                    profile.version += 1
+                elif change == "shared":
+                    profile.get_setting_connection().set_property("permissions", [])
+                elif change == "owner":
+                    client.owner = ":1.26"
+                elif change == "path":
+                    profile.path += "_replaced"
+                elif change == "duplicate":
+                    client.profiles.append(self.personal(profile_uuid=profile.get_uuid()))
+                else:
+                    request = self.request(target, "forget-network", dict(request.parameters, profile_path="/wrong"))
+                self.assertEqual(backend.execute(request).kind, ResultKind.ERROR)
+                self.assertFalse(any(p.delete_calls for p in client.profiles))
+                self.assertFalse(client.deactivation_calls)
+
+    def test_forget_waits_for_an_accepted_activation_before_it_appears_in_the_active_list(self):
+        profile = self.personal()
+        client = FakeClient([FakeDevice("/d/a", "wifi0")], [profile], active_state=1)
+        backend = self.make_backend(client)
+        target, removal = self.review_forget(backend, profile)
+        connect = backend.actions(target.ref)[0]
+        with mock.patch.object(backend, "_drive"):
+            pending = backend.execute(self.request(target, "connect", connect.parameters))
+        self.assertEqual(pending.kind, ResultKind.PENDING)
+        activation = client.actives.pop()
+        self.assertEqual(backend.execute(removal).kind, ResultKind.ERROR)
+        self.assertFalse(profile.delete_calls)
+        activation.state = 4
+        self.review_forget(backend, profile)
+
+    def test_forget_needs_a_successful_native_reply_and_confirmed_absence_on_the_same_daemon(self):
+        for scenario in ("still present", "false reply", "timeout", "daemon changed", "missing cache",
+                         "replaced path", "replaced uuid"):
+            with self.subTest(scenario=scenario):
+                profile = self.personal()
+                client = FakeClient(profiles=[profile])
+                backend = self.make_backend(client)
+                _, request = self.review_forget(backend, profile)
+
+                def finish(_result):
+                    if scenario == "timeout":
+                        raise TimeoutError("private diagnostic")
+                    if scenario == "daemon changed":
+                        client.owner = ":1.55"
+                    if scenario == "missing cache":
+                        client.get_connections = lambda: None
+                    if scenario == "replaced path":
+                        client.profiles.append(self.personal(path=profile.path))
+                    if scenario == "replaced uuid":
+                        client.profiles.append(self.personal(profile_uuid=profile.get_uuid()))
+                    return scenario != "false reply"
+
+                profile.delete_finish = finish
+                if scenario != "still present":
+                    profile.client = client
+                result = backend.execute(request)
+                self.assertEqual(result.kind, ResultKind.ERROR)
+                self.assertNotIn("private diagnostic", result.message)
+                self.assertEqual(backend.execute(request), result)
+                self.assertEqual(profile.delete_calls, 1)
+
     def test_raw_ssid_identity_survives_duplicate_unsafe_display_values(self):
         ap0 = FakeAP("/ap/one", b"lab\nroom", "00:00:00:00:00:01")
         ap1 = FakeAP("/ap/two", b"lab\x00room", "00:00:00:00:00:02")
@@ -568,6 +736,8 @@ class NetworkBackendContracts(unittest.TestCase):
         links = [t for t in inventory.entries if t.ref.kind in {"wifi-ap", "wifi-profile"}]
         self.assertEqual(len(links), 3)
         current, saved, nearby = links
+        self.assertIs(current.state["private_profile"], False)
+        self.assertEqual(current.state["active_path"], active.path)
         self.assertEqual([current.state["uuid"], saved.state["uuid"]], [home.get_uuid(), phone.get_uuid()])
         self.assertTrue(current.active)
         for text in ("Juniper", "wlan0", "21%"):

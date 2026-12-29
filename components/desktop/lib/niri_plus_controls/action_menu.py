@@ -10,6 +10,8 @@ from .model import ActionKind, ActionSpec, PendingRef, TargetRef, TargetSnapshot
 from .rofi import RofiRow, _escape, _message
 
 
+FORGET_ACTIONS = frozenset({"forget-network", "forget-device"})
+
 # Opt in to shortcuts. New operations are visible with the arrows by default.
 QUICK_ACTIONS = frozenset({
     "details", "back", "connect", "disconnect", "set-device-connection",
@@ -29,7 +31,11 @@ def _description(action: ActionSpec, target: TargetSnapshot | None, parent: str)
             return "Choose whether to save this network"
         return "Use the saved profile"
     if action.action_id == "set-device-connection":
-        return "Reconnect this paired device" if action.parameters.get("desired_connected") else "End this connection"
+        if action.parameters.get("desired_connected"):
+            return "Reconnect this paired device"
+        return "Keep pairing and trust" if state.get("paired") else "End this connection"
+    if action.action_id == "disconnect" and target and target.ref.kind == "wifi-profile":
+        return "Keep the saved profile"
     return {
         "back": f"Return to {parent}",
         "details": "View address, adapter and status" if parent == "Bluetooth" else "View connection information",
@@ -40,6 +46,8 @@ def _description(action: ActionSpec, target: TargetSnapshot | None, parent: str)
         "start-discovery": "Search nearby for up to 20 seconds",
         "pair-device": "Check the device before pairing",
         "set-device-trust": "Keep the pairing and current connection",
+        "forget-network": "Remove this saved profile from this computer",
+        "forget-device": "Remove this pairing from this adapter",
         "close-menu": "Leave the progress view",
         "show-results": "End this search and show the devices found so far",
         "stop-waiting": "Stop checking progress without reversing the request",
@@ -84,13 +92,15 @@ class ActionMenu:
             title = f"<b>{_escape(label)}</b>"
             if not action.enabled:
                 title = f'<span foreground="{appearance.colors["muted"]}">{title}</span>'
+            elif action.action_id in FORGET_ACTIONS:
+                title = f'<span foreground="{appearance.colors["warning"]}">{title}</span>'
             detail = _escape(_description(action, target, parent))
             display = f'{title}\n<span size="smaller" foreground="{appearance.colors["secondary"]}">{detail}</span>'
             rows.append(RofiRow(label, display, self._info(action), selectable=action.enabled))
         return rows
 
     def message(self, context: str, notice: str) -> str:
-        keys = "<b>Enter</b>  Choose"
+        keys = "<b>↑↓</b>  Move     <b>Enter</b>  Choose"
         if sum(a.enabled and a.action_id in QUICK_ACTIONS for a in self.actions) > 1:
             keys += "     <b>Tab</b>  Quick actions"
         return _message(keys + "     <b>Alt+R</b>  Refresh", context, notice)

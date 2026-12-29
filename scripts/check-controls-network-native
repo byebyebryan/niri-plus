@@ -124,6 +124,11 @@ managed=true
             command("nmcli", "connection", "add", "type", "ethernet", "ifname", "controls0", "con-name", "Controls pending",
                     "connection.autoconnect", "no", "ipv4.method", "auto", "ipv4.dhcp-timeout", "4", "ipv4.may-fail", "no",
                     "ipv6.method", "disabled", env=env)
+            wifi_keys = [str(uuid.uuid4()) for _ in range(3)]
+            for index, key in enumerate(wifi_keys):
+                command("nmcli", "connection", "add", "type", "wifi", "ifname", "*", "con-name", "Duplicate",
+                        "ssid", "Duplicate", "connection.uuid", key, "connection.autoconnect", "no",
+                        "connection.permissions", "user:root" if index < 2 else "", env=env)
             backend = NetworkBackend(bus_address=address)
             inventory = backend.snapshot()
             verify("Real libnm initializes its owned client/cache", not backend._init_error and bool(backend._owner))
@@ -131,6 +136,19 @@ managed=true
                    len([t for t in inventory.targets if t.ref.kind == "ethernet-device"]) == 2)
             radio = next(t for t in inventory.targets if t.ref.kind == "wifi-radio")
             verify("Missing Wi-Fi hardware offers no global radio mutation", not backend.actions(radio.ref))
+            saved = {t.state["uuid"]: t for t in inventory.targets if t.ref.kind == "wifi-profile"}
+            verify("Shared profile cannot be forgotten", not backend.actions(saved[wifi_keys[2]].ref))
+            chosen = saved[wifi_keys[0]]
+            actions = backend.actions(chosen.ref)
+            verify("Only Forget is available on a private profile with no adapter",
+                   len(actions) == 1 and actions[0].action_id == "forget-network" and actions[0].enabled)
+            removal = OperationRequest("isolated-native", uuid.uuid4().hex, chosen.ref,
+                                       "forget-network", chosen.revision, actions[0].parameters)
+            forgotten = backend.execute(removal)
+            verify("Real libnm removed the reviewed profile", forgotten.kind == ResultKind.COMPLETE)
+            verify("Replaying the request returns the existing result", backend.execute(removal) == forgotten)
+            verify("Both same-name siblings survive in NetworkManager",
+                   {t.state["uuid"] for t in backend.snapshot().targets if t.ref.kind == "wifi-profile"} == set(wifi_keys[1:]))
 
             def target(title):
                 return next(t for t in backend.snapshot().targets if t.title == title and t.ref.kind == "ethernet-profile")
@@ -172,6 +190,9 @@ managed=true
                 time.sleep(0.05)
             stale = backend.cancel(pending.pending)
             verify("Restarted daemon rejects the old cancellation handle", stale.kind in {ResultKind.ERROR, ResultKind.UNAVAILABLE})
+            persisted = command("nmcli", "-g", "UUID", "connection", "show", env=env).stdout.splitlines()
+            verify("Exact profile removal persists across a daemon restart",
+                   set(wifi_keys).intersection(persisted) == set(wifi_keys[1:]))
             backend.close()
             backend = None
             verify("Only namespace links exist", {r["ifname"] for r in json.loads(command("ip", "-json", "link").stdout)} == {"lo", "controls0", "controls1"})

@@ -632,9 +632,20 @@ def filter_and_long_label_flow(desktop: Path, temp: Path, output_dir: Path, base
         expected = ["Example", "Long Adapter Label", "Available", "Personal", "63%"]
         if not all(token.casefold() in recognized for token in expected):
             raise RuntimeError("native CJK/long-label screenshot clipped its title or second line")
+        # The literal '<Lab & Work>' in the name must survive Pango's search
+        # label parsing as well as appearing in the unfiltered display.
+        before = callback_count(trace)
+        wtype(env, "example")
+        wtype(env, "-k", "Return")
+        opened = wait_callback(trace, after=before, proc=proc)
+        if (opened["state"]["page"] != "details" or opened["state"]["target"]["stable_id"] != "fixture:network:cjk-01"
+                or opened["backend_events"]):
+            raise RuntimeError("filtering lost the label with literal angle brackets and an ampersand")
     finally:
         finish_menu(proc, trace, stderr, env)
-    return {"filter_text": "studio", "cursor_selected_second_duplicate": True, "cjk_and_long_title_in_frame": True, "screenshot_ocr_contains": expected, "screenshots": [filtered_png.name, screenshot.name]}
+    return {"filter_text": "studio", "cursor_selected_second_duplicate": True, "cjk_and_long_title_in_frame": True,
+            "filtered_literal_markup": True, "screenshot_ocr_contains": expected,
+            "screenshots": [filtered_png.name, screenshot.name]}
 
 
 def password_escape_flow(desktop: Path, temp: Path, output_dir: Path, base_env: dict[str, str], theme: Path, appearance: Path, wayland_name: str,

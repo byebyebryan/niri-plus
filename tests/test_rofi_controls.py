@@ -226,6 +226,31 @@ class ControlsFrontend(unittest.TestCase):
         self.assertEqual([a["action"] for a in row_info(frame)], ["details", "back"])
         self.assertFalse(backend.events)
 
+    def test_literal_names_are_searchable_and_long_names_leave_room_for_the_confirmation_prompt(self):
+        app, backend = self.make(Utility.BLUETOOTH)
+        title = "Studio Buds & <Travel> " + "充電ケース " * 30
+        backend._records[self.speaker].title = title
+        inventory = callback(app, 10)
+        record = next(r for r in parse_records(inventory) if self.speaker.stable_id in r)
+        label, metadata = record.split("\x00", 1)
+        self.assertIn("Studio Buds &amp; &lt;Travel&gt;", label)
+        self.assertIn("Studio Buds &amp; &lt;Travel&gt;", metadata)
+        self.assertNotIn("&amp;amp;", record)
+        opened = callback(app, 1, selected_target(self.speaker))
+        confirm = callback(app, 1, action_row(opened, "forget-device"))
+        prompt = next(r.split("\x1f")[1] for r in confirm.split(RECORD_SEPARATOR) if r.startswith("\x00prompt"))
+        self.assertIn("Studio Buds & <Travel>", prompt)
+        self.assertTrue(prompt.endswith("… › Confirm"))
+        self.assertIn("11:22:33:44:55:66 · hci0", parse_records(confirm)[1])
+        self.assertFalse(backend.events)
+
+    def test_accept_without_a_filtered_match_keeps_the_list_and_runs_nothing(self):
+        app, backend = self.make(Utility.NETWORK)
+        empty = callback(app, 2)
+        self.assertIn("Edit the search", empty)
+        self.assertEqual(app._resume_state.page, Page.LIST)
+        self.assertFalse(backend.events)
+
     def test_two_enters_reconnect_a_known_device_and_extra_enter_stays_read_only(self):
         app, backend = self.make(Utility.BLUETOOTH)
         selected = selected_target(self.speaker)

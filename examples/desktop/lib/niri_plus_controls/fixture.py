@@ -112,7 +112,7 @@ class FixtureBackend(ControlsBackend):
                 ),
                 _Record(
                     TargetRef("device", "fixture:network:cjk-01"),
-                    "路由器 <Studio> — Example Long Adapter Label 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                    "路由器 <Lab & Work> — Example Long Adapter Label 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                     "device",
                     {"connected": False, "adapter": "wlan-extra-long-device-name", "security": "WPA3 Personal", "signal": 63},
                     status="Available",

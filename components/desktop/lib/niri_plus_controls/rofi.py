@@ -16,6 +16,7 @@ from .model import ActionSpec, TargetSnapshot
 RECORD_SEPARATOR = "\x1e"
 FIELD_SEPARATOR = "\x1f"
 ROFI_RETV_SELECTED = 1
+ROFI_RETV_CUSTOM_INPUT = 2
 ROFI_RETV_CUSTOM_1 = 10
 ROFI_RETV_CUSTOM_7 = 16
 ROFI_RETV_CUSTOM_8 = 17
@@ -187,7 +188,9 @@ def _render_row(row: RofiRow, *, permanent: bool) -> str:
         raise RofiProtocolError("row filter text contains a protocol delimiter")
     if any(char in encoded for char in ("\x00", RECORD_SEPARATOR)):
         raise RofiProtocolError("row metadata contains a protocol delimiter")
-    return row.text + "\x00" + encoded
+    # With markup-rows enabled, Rofi also parses the search label as
+    # Pango markup. A literal '&' or '<' can otherwise hide a valid row.
+    return html.escape(row.text, quote=False) + "\x00" + encoded
 
 
 def row_for_target(target: TargetSnapshot, appearance: ControlsAppearance) -> RofiRow:

@@ -31,6 +31,7 @@ from .model import (
 from .rofi import (
     ROFI_RETV_CUSTOM_1,
     ROFI_RETV_CUSTOM_19,
+    ROFI_RETV_CUSTOM_INPUT,
     ROFI_RETV_CUSTOM_7,
     ROFI_RETV_CUSTOM_8,
     ROFI_RETV_SELECTED,
@@ -49,6 +50,7 @@ from .rofi import (
 
 MAX_STATE_SIZE = 16 * 1024
 MAX_PENDING_POLLS = 120
+MAX_PROMPT_NAME = 40
 LIST_ACTIONS = (
     ActionSpec("open", "Open", ActionKind.NAVIGATE),
     ActionSpec("details", "Details", ActionKind.DETAIL),
@@ -248,6 +250,8 @@ class ControlsApp:
             return self._render(replace(current, notice="The menu changed. Review the current choices.")).render()
 
         selected = selected_info(request.info)
+        if request.retv == ROFI_RETV_CUSTOM_INPUT and state.page in {Page.LIST, Page.SAVED}:
+            return self._render(replace(state, notice="Select a listed item. Edit the search or press Esc to close.")).render()
         menu = self._action_menu(state)
         if menu:
             chosen = menu.selected(selected)
@@ -1121,7 +1125,7 @@ class ControlsApp:
         context = " · ".join(dict.fromkeys(term for term in (*target.status.split(" · "), *target.summary.split(" · ")) if term))
         if self.utility == Utility.BLUETOOTH and state.page == Page.TARGET:
             address = target.state.get("address")
-            if address and str(address) not in target.title:
+            if address and str(address) not in _clean(target.title, limit=MAX_PROMPT_NAME):
                 context += f" · {address}"
         if self.utility == Utility.NETWORK and target.state.get("security") == "advanced" and not target.active:
             hint = "Open nm-connection-editor from Advanced settings" if self.advanced_available else "Requires nm-connection-editor"
@@ -1137,12 +1141,11 @@ class ControlsApp:
             Utility.AUDIO: "Audio",
             Utility.BLUETOOTH: "Bluetooth",
         }[self.utility]
+        if target is None and state.target:
+            target = self._targets.get(state.target)
         if target:
-            title += " › " + target.title
-        elif state.target:
-            cached = self._targets.get(state.target)
-            if cached:
-                title += " › " + cached.title
+            # Leave space for the search field and the confirmation suffix.
+            title += " › " + _clean(target.title, limit=MAX_PROMPT_NAME)
         if suffix:
             title += " › " + suffix
         return _clean(title, limit=256)

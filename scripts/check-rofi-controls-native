@@ -893,6 +893,16 @@ def native_bluetooth_reconnect(xtest, env, temp, theme, appearance):
 
 def native_audio_adjustments(xtest, env, temp, theme, appearance):
     process, trace, stderr, stream, _ = start_menu(Utility.AUDIO, temp, env, theme, appearance)
+
+    def cycle_twice(action):
+        # Keep the two quick keypresses. XTEST returning does not mean the
+        # second Rofi script callback has finished on a slower host.
+        before = callback_count(trace)
+        xtest.tap("Tab")
+        xtest.tap("Tab")
+        wait_callback(trace, after=before, process=process, stderr_path=stderr,
+                      predicate=lambda item: item["retv"] == 16 and item["state"]["action_id"] == action)
+
     initial = next(item for item in read_trace(trace) if item.get("event") == "callback")
     active_png, active_ocr = screenshot(env, temp, "audio-active-row")
     target_count = sum(
@@ -909,8 +919,7 @@ def native_audio_adjustments(xtest, env, temp, theme, appearance):
         raise RuntimeError("Audio invocation did not start at inventory")
     xtest.tap("Return")
     wait_callback(trace, predicate=lambda item: item["state"]["page"] == "target", process=process, stderr_path=stderr)
-    xtest.tap("Tab")
-    xtest.tap("Tab")
+    cycle_twice("adjust")
     xtest.tap("Return")
     wait_callback(trace, predicate=lambda item: item["state"]["page"] == "adjust", process=process, stderr_path=stderr)
     for expected in (50, 55, 60):
@@ -921,13 +930,12 @@ def native_audio_adjustments(xtest, env, temp, theme, appearance):
             raise RuntimeError(f"native Audio did not render the updated {expected}% value inline")
     # Adjust rows: Volume+, Volume-, Mute. The same pinned device remains
     # selected after both repeated operations and action cycling.
-    xtest.tap("Tab")
-    xtest.tap("Tab")
-    mute = latest_callback(trace)
-    if mute["state"]["action_id"] != "mute":
-        raise RuntimeError("native Audio Tab cycling did not select Mute")
-    xtest.tap("Return")
-    entry = wait_callback(trace, after=max(0, callback_count(trace) - 1), predicate=lambda item: item["state"]["action_id"] == "mute" and "Unmute" in item.get("frame", ""), process=process, stderr_path=stderr)
+    cycle_twice("mute")
+    entry = press_and_wait(
+        xtest, trace, "Return",
+        lambda item: item["state"]["action_id"] == "mute" and "Unmute" in item.get("frame", ""),
+        process=process, stderr=stderr,
+    )
     events = entry.get("backend_events", [])
     operations = [event for event in events if event.get("event") == "execute"]
     volume = [event for event in operations if event.get("action") == "volume-up"]

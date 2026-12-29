@@ -3,13 +3,11 @@
 Open a control from `Mod+D`, search for the device or task you want, then
 choose an action. SwayNC, Session and Clipboard keep their existing shortcuts.
 
-The **0.13.0 development version** adds [Power, Display and System](#daily-controls)
-and expands Audio to individual playback streams and Bluetooth headset profiles.
-These features are available in this source tree. The release and Arch
-reference below have separate version pins.
-
-**Components 0.12.0** add [Wi-Fi and Bluetooth action menus](#wi-fi-and-bluetooth-actions)
-and **Forget**. You can install this update separately. The
+[Components 0.13.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.0)
+add [Power, Display and System](#daily-controls) and expand Audio to individual
+playback streams and Bluetooth headset profiles. The release includes the
+[Wi-Fi and Bluetooth action menus](#wi-fi-and-bluetooth-actions) and **Forget**
+introduced in 0.12.0. You can [install the controls separately](#install-with-an-agent). The
 [Arch reference](../setup-agent.md) keeps the 0.4.3 action strip shown below.
 
 The [0.4.3 release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.4.3)
@@ -44,7 +42,7 @@ Network. Earlier captures retain the volume/mute adjustment and restoration sequ
 Open `Mod+D` and choose **Network**, **Audio** or **Bluetooth**. Up/Down moves
 through devices. The landing list has fixed **Open / Details** actions.
 Tab and Shift+Tab cycle them. Open pins the chosen device into a focused page.
-The pinned release shows its operations in a strip. Enter runs the selected
+The 0.4.3 reference shows its operations in a strip. Enter runs the selected
 action. Left/Right and Ctrl+B/Ctrl+F edit search. Escape/Ctrl+G closes the menu.
 Back restores the list's filter and selection. Alt+R refreshes native facts
 and requests a bounded scan for the selected Wi-Fi adapter when available.
@@ -66,17 +64,16 @@ device ownership; the helpers add no startup service.
 ### Wi-Fi and Bluetooth actions
 
 [Components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0)
-provide these menus. Install the complete controls package, the
-`desktop-controls` helper and all three launchers together.
-If your installer lists files individually, include
-`action_menu.py` and `inventory.py` with the rest of `niri_plus_controls`.
-All three launchers use this package, including Audio.
+introduced these menus. Install the complete controls package, the
+`desktop-controls` helper and the launchers from one release together.
+File-by-file installers must include `action_menu.py` and `inventory.py`
+with the rest of `niri_plus_controls`.
 
 - Open a Network or Bluetooth item to see its actions. Use **Up/Down** and
   **Enter** to choose a row. **Tab** and **Shift+Tab** move the same
   highlight through common actions, skipping disabled rows, trust changes
   and Forget.
-  Progress screens use the same controls. Audio keeps its action strip.
+  Progress screens use the same controls. In 0.12.0 Audio keeps its action strip.
 - Search filters the list. On a pinned item, all facts and choices stay
   visible or reachable by scrolling. **Back** restores the filtered list.
   In Details, use **Up/Down** to scroll, **Alt+R** to reread the values and
@@ -183,7 +180,7 @@ scan is released on close. Pairing is a separate choice for a discovered device,
 with its address in Details, PIN/passkey input or a matching-code confirmation,
 and keyboard code/progress when required. Pairing never silently enables trust.
 **Trust device** is a separate confirmed operation. To remove a pairing in
-0.12.0, see [Forget a network or device](#forget-a-network-or-device).
+0.12.0 or later, see [Forget a network or device](#forget-a-network-or-device).
 **Cancel pairing** targets an owned outstanding Pair request; a connection wait
 uses **Stop waiting**, since it has no NM-style activation handle. Stopping a
 connection wait never rolls back an externally completed connection.
@@ -195,8 +192,8 @@ visual privacy, not a promise of isolated or erased process memory.
 
 ## Daily controls
 
-These instructions describe the **0.13.0 development version**. You can open
-each picker directly. If you prefer one place to start, open **System** and
+With **components 0.13.0**, you can open each picker directly.
+If you prefer one place to start, open **System** and
 search by task. Try `wifi`, `headphones`, `microphone`, `brightness`, `battery`,
 `keep awake`, `dnd` or `lock`. Press **Enter** to open the selected picker,
 the SwayNC panel or the existing Session menu. Opening Session runs no action.
@@ -278,8 +275,11 @@ authority first. Choose one version for all controls files.
   Verify the archive and manifest against the 0.12.0 entry in the
   [release catalog](../../data/component-releases.json). The identity digest
   above also applies to this version.
-- For **0.13.0 development testing**, use one reviewed source revision
-  throughout. The release catalog does not yet pin this version.
+- For **0.13.0 daily controls**, use commit
+  [`bb0c5cc2b6b1322079cf8fa4c9535a237dca87ac`](https://github.com/byebyebryan/niri-plus/tree/bb0c5cc2b6b1322079cf8fa4c9535a237dca87ac)
+  or the [0.13.0 archive](https://github.com/byebyebryan/niri-plus/releases/download/components-v0.13.0/niri-plus-components-0.13.0.tar.gz).
+  Verify both digests against the [release catalog](../../data/component-releases.json).
+  This version retains the same identity digest.
 
 Record the source commit and bundle hash.
 Inspect existing files and keep preimages before merging; on a managed machine,
@@ -309,8 +309,9 @@ desktop-audio-menu
 desktop-bluetooth-menu
 ```
 
-For the development version, add `desktop-power-menu`, `desktop-display-menu`
-and optionally `desktop-system-menu` with their matching desktop entries.
+For 0.13.0, include all 21 Python modules. Add `desktop-power-menu`,
+`desktop-display-menu` and `desktop-system-menu` with their matching desktop
+entries. Install the matching `desktop-power` helper for temporary holds.
 Keep the existing `desktop-session-menu` and `swaync-client` for their
 System entries. The additional controls use the following local services.
 
@@ -338,7 +339,7 @@ its two new outputs:
 | `controls-appearance.json` | `${XDG_CONFIG_HOME:-~/.config}/niri-plus/controls-appearance.json` |
 
 The existing Rofi theme, terminal palette, Kitty behavior and Session/Clipboard
-configuration retain their owners. Install the release's three desktop
+configuration retain their owners. Install the release's desktop
 entries only after the complete package and appearance files are staged.
 The downloadable [example inventory](../../examples/manifest.json) records each
 generated file's producer. The wrappers alone are not standalone downloads.
@@ -363,24 +364,29 @@ install -d "$HOME/.local/lib/niri_plus_controls" "$HOME/.local/bin"
 for source in "$NIRI_PLUS_DESKTOP"/lib/niri_plus_controls/*.py; do
   install -m644 "$source" "$HOME/.local/lib/niri_plus_controls/"
 done
-for helper in desktop-controls desktop-network-menu desktop-audio-menu desktop-bluetooth-menu; do
-  install -m755 "$NIRI_PLUS_DESKTOP/bin/$helper" "$HOME/.local/bin/$helper"
+set -- network audio bluetooth
+if [ -f "$NIRI_PLUS_DESKTOP/bin/desktop-system-menu" ]; then
+  set -- "$@" power display system
+  install -m755 "$NIRI_PLUS_DESKTOP/bin/desktop-power" "$HOME/.local/bin/"
+fi
+install -m755 "$NIRI_PLUS_DESKTOP/bin/desktop-controls" "$HOME/.local/bin/"
+for utility in "$@"; do
+  install -m755 "$NIRI_PLUS_DESKTOP/bin/desktop-$utility-menu" "$HOME/.local/bin/"
 done
 install -Dm644 "$NIRI_PLUS_APPEARANCE/niri-plus-controls.rasi" \
   "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/niri-plus-controls.rasi"
 install -Dm644 "$NIRI_PLUS_APPEARANCE/controls-appearance.json" \
   "${XDG_CONFIG_HOME:-$HOME/.config}/niri-plus/controls-appearance.json"
-for utility in network audio bluetooth; do
+for utility in "$@"; do
   install -Dm644 "$NIRI_PLUS_DESKTOP/share/applications/niri-plus-$utility.desktop" \
     "$HOME/.local/share/applications/niri-plus-$utility.desktop"
 done
 )
 ```
 
-The copy example covers the three released pickers. For the development
-version, include the selected additional launchers in the helper loop and
-their corresponding `power`, `display` or `system` names in the desktop-entry
-loop. Install the idle helper separately only where you use its service.
+For 0.13.0 this installs six pickers and the matching idle helper. It leaves
+service activation to the [session setup](session.md#install-idle-and-battery-wiring).
+For 0.4.3 and 0.12.0 it installs the three pickers those releases provide.
 
 This renders all appearance outputs into staging but copies only the two
 controls-specific files. It does not apply other toolkit files or restart
@@ -397,7 +403,9 @@ their documented prefix/library overrides. The network service proof uses
 private mount/network/UTS namespaces, not the host's NetworkManager.
 
 For the new controls, `scripts/check-rofi-controls-native --only system`
-uses an inert backend on a private X display. Run
+uses an inert backend on a private X display. The Wayland check follows
+the same keyboard from System into Display and repeats a brightness step
+on a simulated panel. Run
 `scripts/check-controls-session-native` for temporary output trials in a
 nested Niri session with real Kanshi and swayidle, a private bus, simulated
 power profiles, lid state and sleep signals. The private Audio check uses

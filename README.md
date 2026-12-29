@@ -63,16 +63,15 @@ immutable archive and select only the helper/profile beside their existing pins.
 The build and module checks work offline after dependencies are installed. They
 use declared repository inputs; they do not inspect or operate a desktop.
 
-The 0.4.3 numbered Arch reference includes [direct Rofi controls](docs/recipes/rofi-controls.md).
-For selectable [Wi-Fi and Bluetooth actions](docs/recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)
-and confirmed removal of saved networks and paired devices, install the controls
-from [components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0).
-The rest of the desktop can keep its existing versions.
+[Components 0.13.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.0)
+add [Power, Display and a searchable System directory](docs/recipes/rofi-controls.md#daily-controls),
+individual playback routing and Bluetooth headset profiles. Open `Mod+D` and
+choose **System**, or launch any picker directly. The release includes the
+[Wi-Fi and Bluetooth action menus](docs/recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)
+and confirmed removal of saved networks and paired devices introduced in 0.12.0.
 
-The [0.13.0 development controls](docs/recipes/rofi-controls.md#daily-controls)
-add Power, Display, individual playback routing, Bluetooth headset profiles
-and an optional searchable System directory. All pickers remain directly
-launchable from `Mod+D`.
+The [numbered Arch reference](docs/setup-agent.md) stays on 0.4.3. You can
+[install the controls separately](docs/recipes/rofi-controls.md#install-with-an-agent).
 
 Native binding tests need the system
 Python with PyGObject/libnm/libsecret; environments without those bindings report

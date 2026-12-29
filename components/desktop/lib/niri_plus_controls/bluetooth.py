@@ -236,16 +236,18 @@ class BluetoothBackend:
                 ref = TargetRef("bluetooth-adapter", _digest(identity))
                 adapter_refs[path] = ref
                 powered = properties.get("Powered")
-                connected = sorted(
-                    str(interfaces[DEVICE].get("Alias") or interfaces[DEVICE].get("Address") or "Device")
-                    for interfaces in objects.values() if DEVICE in interfaces
-                    and interfaces[DEVICE].get("Adapter") == path and interfaces[DEVICE].get("Connected") is True
-                ) if powered is True else []
+                # BlueZ can resolve a different address on the same path.
+                # Bind power-off to the devices and names the user reviewed.
+                affected = {
+                    device_path: (device.get("Address"), device.get("AddressType"),
+                                  str(device.get("Alias") or device.get("Address") or "Device"))
+                    for device_path, interfaces in objects.items()
+                    if (device := interfaces.get(DEVICE)) and device.get("Adapter") == path
+                    and device.get("Connected") is True
+                }
+                connected = sorted(name for _, _, name in affected.values()) if powered is True else []
                 title = str(properties.get("Alias") or properties.get("Name") or path.rsplit("/", 1)[-1])
-                impact = _digest([owner, path, sorted(
-                    p for p, interfaces in objects.items() if DEVICE in interfaces
-                    and interfaces[DEVICE].get("Adapter") == path and interfaces[DEVICE].get("Connected") is True
-                )])
+                impact = _digest([identity, affected])
                 state = {"powered": powered if type(powered) is bool else None, "adapter": path.rsplit("/", 1)[-1],
                          "connected_devices": (", ".join(connected) or ("None" if type(powered) is bool else "Unknown"))[:512],
                          "impact": impact,

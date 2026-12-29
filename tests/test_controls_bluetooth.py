@@ -318,6 +318,19 @@ class BluetoothContracts(unittest.TestCase):
         self.assertIn("confirmation", result.message)
         self.assertEqual(self.peer.calls, [])
 
+    def test_power_off_rechecks_connected_identity_on_the_same_bluez_path(self):
+        props = self.peer.data[self.peer.device][DEVICE]
+        props["Connected"] = True
+        for key, value in (("Address", "00:11:22:33:44:66"), ("AddressType", "random"), ("Alias", "Other")):
+            with self.subTest(key=key):
+                adapter = self.target("bluetooth-adapter")
+                action = self.backend.actions(adapter.ref)[0]
+                request = self.request(adapter, action.action_id, **action.parameters)
+                props[key] = value
+                self.assertEqual(self.backend.execute(request).kind, ResultKind.ERROR)
+                self.assertFalse(self.peer.calls)
+                self.assertTrue(self.peer.data[self.peer.adapter][ADAPTER]["Powered"])
+
     def test_explicit_power_scope_and_pairing_preservation(self):
         self.peer.data[self.peer.device][DEVICE]["Connected"] = True
         target = self.target("bluetooth-adapter")

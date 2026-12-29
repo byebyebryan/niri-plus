@@ -148,6 +148,11 @@ def _display_ssid(raw: bytes) -> str:
     return value or "Wi-Fi network"
 
 
+def _profile_label(name: str, limit: int = 512) -> str:
+    """Keep one long connection ID within the model's search and status limits."""
+    return name if len(name) <= limit else name[:limit - 1] + "…"
+
+
 def _network_security_name(key_mgmt: str, *, hidden: bool = False) -> str:
     if hidden:
         return "Advanced"
@@ -411,14 +416,20 @@ class NetworkBackend:
             device for device in wifi_devices
             if bool(_method(device, "get_managed", default=_method(device, "is_managed", default=True)))
         ]
-        managed_paths = {_path(device) for device in managed_devices}
-        interfaces = sorted(str(_method(device, "get_iface", default="")) for device in managed_devices)
-        active_names = sorted(
-            str(_method(_method(active, "get_connection", default=None), "get_id", default="Wi-Fi connection"))
-            for active in actives
-            if radio_enabled and radio_hw and int(_method(active, "get_state", default=0) or 0) != _ACTIVE_DEACTIVATED
-            and self._active_type(active) == _WIFI_CONNECTION_TYPE and self._active_device_paths(active).intersection(managed_paths)
-        )
+        adapters = {_path(device): _method(device, "get_iface") for device in managed_devices}
+        interfaces = sorted(adapters.values())
+        # Names can survive a reconnect, a profile switch or a replaced USB
+        # adapter. Bind power-off to the exact links behind the visible names.
+        links = []
+        if radio_enabled and radio_hw:
+            for active in actives:
+                if _method(active, "get_state") == _ACTIVE_DEACTIVATED or self._active_type(active) != _WIFI_CONNECTION_TYPE:
+                    continue
+                paths = sorted(self._active_device_paths(active).intersection(adapters))
+                if paths:
+                    name = _method(active, "get_id") or _method(_method(active, "get_connection"), "get_id")
+                    links.append((_path(active), self._active_profile_uuid(active), paths, name or "Wi-Fi connection"))
+        active_names = sorted(link[-1] for link in links)
         radio_ref = self._ref("wifi-radio", [epoch])
         radio_status = "Global Wi-Fi on" if radio_enabled else "Global Wi-Fi off"
         if not radio_hw:
@@ -433,16 +444,16 @@ class NetworkBackend:
         )
         radio_state = {
             "kind": "radio", "powered": radio_enabled,
-            "interfaces": (", ".join(interfaces) or "None detected")[:512],
-            "active_profiles": (", ".join(active_names) or "None")[:512],
+            "interfaces": _profile_label(", ".join(interfaces) or "None detected", 320),
+            "active_profiles": _profile_label(", ".join(active_names) or "None", 320),
         }
-        impact_fingerprint = _digest([interfaces, active_names])
-        radio_revision = _digest([epoch, radio_enabled, radio_hw, interfaces, active_names])
+        impact_fingerprint = _digest([adapters, sorted(links)])
+        radio_revision = _digest([epoch, radio_enabled, radio_hw, impact_fingerprint])
         radio_target = TargetSnapshot(
             radio_ref, "Wi-Fi radio", "All managed adapters" if managed_devices else "Unavailable",
             Availability.AVAILABLE if radio_hw and managed_devices else Availability.UNAVAILABLE,
             radio_revision, status=radio_status, active=False,
-            filter_terms=("wifi", "wireless", "radio", *interfaces), facts=radio_facts,
+            filter_terms=("wifi", "wireless", "radio", *interfaces[:29]), facts=radio_facts,
             state={**radio_state, "impact_fingerprint": impact_fingerprint},
         )
         self._nodes[radio_ref] = _Node(radio_target, "radio")
@@ -715,7 +726,7 @@ class NetworkBackend:
         pending_active = next((item for item in device_actives if int(_method(item, "get_state", default=0) or 0) != _ACTIVE_ACTIVATED), None)
         selected = active or pending_active
         connected = active is not None
-        profile_name = str(_method(_method(selected, "get_connection", default=None), "get_id", default="") or "") if selected else ""
+        profile_name = _profile_label(str(_method(_method(selected, "get_connection"), "get_id") or ""), 220)
         carrier_value = _method(device, "get_carrier", default=None)
         carrier = bool(carrier_value) if carrier_value is not None else None
         if not managed:
@@ -913,7 +924,7 @@ class NetworkBackend:
         if not isinstance(uuid_value, str) or not uuid_value:
             return []
         connection_type = str(_method(connection, "get_connection_type", default="") or "")
-        name = str(_method(connection, "get_id", default="Saved Wi-Fi profile") or "Saved Wi-Fi profile")
+        name = _profile_label(str(_method(connection, "get_id") or "Saved network profile"))
         interface = str(_method(connection, "get_interface_name", default="") or "")
         path = _path(profile)
         if not path:
@@ -1648,7 +1659,7 @@ class NetworkBackend:
                 self._runtime.pop()
 
     def _agent_needs_secret(self, op: _Operation, request: SecretRequest) -> PendingRef | None:
-        if self._closed or op.error or op.prompt_count >= 1:
+        if self._closed or op.error or op.kind == "cancel-connection" or op.prompt_count >= 1:
             return None
         if request.connection_uuid != op.profile_uuid or request.connection_path != _path(self._profiles_by_uuid.get(op.profile_uuid)):
             return None
@@ -1929,19 +1940,21 @@ class NetworkBackend:
             else:
                 return self._pending_scan(op, target)
             return OperationResult(ResultKind.ERROR, op.error, target=target)
-        if op.kind == "disconnect":
+        if op.kind in {"disconnect", "cancel-connection"}:
             try:
-                self._fresh()
+                target = self._fresh().find(op.target_ref)
             except Exception:
                 return OperationResult(ResultKind.UNAVAILABLE, "Could not read current connection state.")
             if self._owner != op.owner or self._epoch != op.epoch:
                 return OperationResult(ResultKind.ERROR, "NetworkManager restarted; this operation handle is stale.")
             current = self._active_by_path.get(op.active_path)
-            if current is None:
-                return OperationResult(ResultKind.COMPLETE, "Observed that the selected active connection ended.", target=self._nodes.get(op.target_ref).target if op.target_ref in self._nodes else None)
-            if self._active_profile_uuid(current) != op.profile_uuid or (op.device_path and op.device_path not in self._active_device_paths(current)):
+            if current is not None and (self._active_profile_uuid(current) != op.profile_uuid
+                                        or (op.device_path and op.device_path not in self._active_device_paths(current))):
                 return OperationResult(ResultKind.ERROR, "Active connection identity changed; no replacement was disconnected.", target=target)
-            if int(_method(current, "get_state", default=0) or 0) == _ACTIVE_DEACTIVATED:
+            if current is None or _method(current, "get_state") == _ACTIVE_DEACTIVATED:
+                if op.kind == "cancel-connection":
+                    self._cleanup_created_profile(op)
+                    return OperationResult(ResultKind.CANCELLED, "Canceled this exact active connection.", target=target)
                 return OperationResult(ResultKind.COMPLETE, "Observed the selected active connection stop.", target=target)
             return OperationResult(ResultKind.PENDING, "Waiting for this connection to stop…", target, op.pending)
         if not op.active_path:
@@ -1974,8 +1987,10 @@ class NetworkBackend:
                     self._retry_profiles.add(op.profile_uuid)
                 return OperationResult(ResultKind.ERROR, "Wi-Fi authentication failed. Retry explicitly with a new password.", target=target)
             return OperationResult(ResultKind.ERROR, "NetworkManager ended the connection before activation.", target=target)
+        if state != _ACTIVE_ACTIVATING:
+            return OperationResult(ResultKind.PENDING, "Waiting for the connection state…", target, op.pending)
         return OperationResult(ResultKind.PENDING, "Connecting…", target, op.pending,
-                               can_cancel_connection=op.active_path in self._active_by_path)
+                               can_cancel_connection=bool(op.profile_uuid and op.device_path))
 
     @staticmethod
     def _friendly_nm_error(error: object) -> str:
@@ -2105,6 +2120,8 @@ class NetworkBackend:
                 return OperationResult(ResultKind.ERROR, "NetworkManager accepted the scan; it cannot be canceled safely, so only its result will be observed.", target=self.target(op.target_ref))
             if op.kind in {"radio", "disconnect"}:
                 return OperationResult(ResultKind.ERROR, "NetworkManager accepted this operation; use the current native state before making another change.", target=self.target(op.target_ref))
+            if op.kind == "cancel-connection":
+                return self._operation_observation(op)
             if not op.active_path or op.active is None:
                 if op.agent and op.secret_request:
                     op.agent.cancel_pending(op.secret_request)
@@ -2114,37 +2131,34 @@ class NetworkBackend:
                     op.cancellable.cancel()
                     return OperationResult(ResultKind.CANCELLED, "The unsubmitted NetworkManager request was canceled.", target=self.target(op.target_ref))
                 return OperationResult(ResultKind.ERROR, "NetworkManager has not returned the exact active connection handle; cancellation was not broadened to the device.", target=self.target(op.target_ref))
-            self._fresh()
+            inventory = self._fresh()
             if self._owner != op.owner or self._epoch != op.epoch:
                 return OperationResult(ResultKind.ERROR, "NetworkManager restarted; no replacement connection was canceled.")
             active = self._active_by_path.get(op.active_path)
             if active is None or _path(active) != op.active_path:
                 return OperationResult(ResultKind.ERROR, "Exact active connection is no longer present; no replacement was disconnected.", target=self.target(op.target_ref))
-            if self._active_profile_uuid(active) != op.profile_uuid:
+            if not op.profile_uuid or self._active_profile_uuid(active) != op.profile_uuid:
                 return OperationResult(ResultKind.ERROR, "Active connection profile changed; no replacement was disconnected.", target=self.target(op.target_ref))
-            if op.device_path and op.device_path not in self._active_device_paths(active):
+            if not op.device_path or op.device_path not in self._active_device_paths(active):
                 return OperationResult(ResultKind.ERROR, "Active connection adapter changed; no replacement was disconnected.", target=self.target(op.target_ref))
+            # A connection can finish between the last progress frame and
+            # Enter. Ending an established link requires its own confirmation.
+            state = _method(active, "get_state")
+            if state == _ACTIVE_ACTIVATED:
+                self._retry_profiles.discard(op.profile_uuid)
+                return OperationResult(ResultKind.COMPLETE, "Already connected. Use Disconnect to end this connection.",
+                                       target=inventory.find(op.target_ref))
+            if state != _ACTIVE_ACTIVATING:
+                return OperationResult(ResultKind.ERROR, "Connection is no longer activating. No cancellation was sent.",
+                                       target=inventory.find(op.target_ref))
             if op.agent and op.secret_request:
                 op.agent.cancel_pending(op.secret_request)
                 op.secret_request = None
                 op.waiting_secret = False
+            op.kind = "cancel-connection"
             self._start_deactivation(op, active)
             self._drive(op, OPERATION_WAIT_SECONDS)
-            self._fresh()
-            if self._owner != op.owner or self._epoch != op.epoch:
-                return OperationResult(ResultKind.ERROR, "NetworkManager restarted; no replacement connection was canceled.")
-            current = self._active_by_path.get(op.active_path)
-            if current is None:
-                self._cleanup_created_profile(op)
-                return OperationResult(ResultKind.CANCELLED, "Canceled this exact active connection.", target=self.target(op.target_ref))
-            if _path(current) != op.active_path or self._active_profile_uuid(current) != op.profile_uuid:
-                return OperationResult(ResultKind.ERROR, "Active connection identity changed; no replacement was canceled.", target=self.target(op.target_ref))
-            if op.device_path and op.device_path not in self._active_device_paths(current):
-                return OperationResult(ResultKind.ERROR, "Active connection adapter changed; no replacement was canceled.", target=self.target(op.target_ref))
-            if int(_method(current, "get_state", default=0) or 0) == _ACTIVE_DEACTIVATED:
-                self._cleanup_created_profile(op)
-                return OperationResult(ResultKind.CANCELLED, "Canceled this exact active connection.", target=self.target(op.target_ref))
-            return OperationResult(ResultKind.PENDING, "Cancellation was submitted for this exact active connection.", target=self.target(op.target_ref), pending=op.pending)
+            return self._operation_observation(op)
         except (NetworkError, NMUnavailable) as error:
             return OperationResult(ResultKind.ERROR, str(error))
 

@@ -757,6 +757,26 @@ class NetworkBackendContracts(unittest.TestCase):
         dev.aps.remove(hotspot)
         self.assertNotIn("74%", backend.target(saved.ref).summary)
 
+    def test_long_names_do_not_hide_the_inventory_or_merge_distinct_profiles(self):
+        prefix = "Long " + "x" * 600
+        first, second = self.personal(name=prefix + "1"), self.personal(name=prefix + "2")
+        wired = make_ethernet_profile(name=prefix + "3")
+        vpn = make_vpn_profile(name=prefix + "4")
+        device = FakeDevice("/d/eth", "eth0", device_type=1)
+        client = FakeClient([device], [first, second, wired, vpn], [FakeActive("/active/1", wired, device)])
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        targets = backend.snapshot().targets
+        profiles = {t.state["uuid"]: t for t in targets if "uuid" in t.state}
+        self.assertEqual(set(profiles), {p.get_uuid() for p in client.profiles})
+        self.assertTrue(any(t.ref.kind == "ethernet-device" and t.active for t in targets))
+        for profile in (first, second):
+            target = profiles[profile.get_uuid()]
+            self.assertIn(profile.get_uuid(), target.title)
+            self.assertIn("…", target.title)
+            _, request = self.review_forget(backend, profile)
+            self.assertEqual(request.parameters["profile_uuid"], profile.get_uuid())
+
     def test_equal_names_keep_exact_profile_choices_and_separate_open_wifi(self):
         a = make_profile("Hotel", b"Hotel", profile_uuid="common-1111")
         b = make_profile("Hotel", b"Hotel", profile_uuid="common-2222")
@@ -929,6 +949,30 @@ class NetworkBackendContracts(unittest.TestCase):
         finally:
             backend.close()
 
+    def test_global_radio_confirmation_expires_when_the_same_names_hide_a_replacement(self):
+        for change in ("activation", "profile", "adapter"):
+            with self.subTest(change=change):
+                device = FakeDevice("/dev/w0", "wlan0")
+                first, second = self.personal(), self.personal()
+                active = FakeActive("/active/1", first, device)
+                client = FakeClient([device], [first, second], [active])
+                backend = self.make_backend(client)
+                self.addCleanup(backend.close)
+                radio = self.target(backend, kind="wifi-radio")
+                action = backend.actions(radio.ref)[0]
+                request = self.request(radio, action.action_id, action.parameters)
+                if change == "activation":
+                    active.path = "/active/2"
+                elif change == "profile":
+                    active.profile = second
+                else:
+                    device.path = "/dev/replacement"
+                updated = backend.actions(radio.ref)[0]
+                self.assertEqual(updated.confirmation, action.confirmation)
+                self.assertNotEqual(updated.parameters, action.parameters)
+                self.assertEqual(backend.execute(request).kind, ResultKind.ERROR)
+                self.assertTrue(client.wifi)
+
     def test_daemon_replacement_changes_opaque_target_epoch_and_rejects_pending_handles(self):
         profile = make_profile("Home", b"home", profile_uuid="profile-home")
         device = FakeDevice("/dev/w0", "wlan0")
@@ -1007,6 +1051,52 @@ class NetworkBackendContracts(unittest.TestCase):
             self.assertEqual(client.actives, [])
         finally:
             backend.close()
+
+    def pending_connection(self):
+        profile = self.personal()
+        client = FakeClient([FakeDevice("/dev/w0", "wlan0")], [profile], active_state=1)
+        backend = self.make_backend(client)
+        self.addCleanup(backend.close)
+        target = self.target(backend, kind="wifi-profile")
+        action = backend.actions(target.ref)[0]
+        with mock.patch.object(backend, "_drive"):
+            accepted = backend.execute(self.request(target, "connect", action.parameters))
+        self.assertTrue(accepted.can_cancel_connection)
+        return backend, client, accepted.pending
+
+    def test_late_cancel_never_deactivates_a_finished_or_uncertain_connection(self):
+        for state in (2, 3, 4, 0):
+            with self.subTest(state=state):
+                backend, client, pending = self.pending_connection()
+                active = client.actives[0]
+                active.state = state
+                with mock.patch.object(backend, "_drive"):
+                    observed = backend.refresh(pending)
+                    self.assertFalse(observed.can_cancel_connection)
+                    result = backend.cancel(pending)
+                self.assertEqual(client.deactivation_calls, [])
+                self.assertEqual(client.actives, [active])
+                if state == 2:
+                    self.assertEqual(result.kind, ResultKind.COMPLETE)
+                    self.assertIn("Disconnect", result.message)
+                    self.assertTrue(result.target.active)
+                else:
+                    self.assertEqual(result.kind, ResultKind.ERROR)
+                active.state = 4
+
+    def test_delayed_cancellation_is_observed_once_without_offering_a_second_cancel(self):
+        backend, client, pending = self.pending_connection()
+        deactivate = client.deactivate_connection_async
+        with mock.patch.object(backend, "_drive"), mock.patch.object(client, "deactivate_connection_async") as delayed:
+            result = backend.cancel(pending)
+            self.assertEqual(result.kind, ResultKind.PENDING)
+            self.assertFalse(result.can_cancel_connection)
+            self.assertFalse(backend.refresh(pending).can_cancel_connection)
+            backend.cancel(pending)
+            delayed.assert_called_once()
+            deactivate(*delayed.call_args.args)
+            self.assertEqual(backend.refresh(pending).kind, ResultKind.CANCELLED)
+        self.assertEqual(len(client.deactivation_calls), 1)
 
     def test_external_replacement_race_never_disconnects_a_new_active_connection(self):
         profile = make_profile("Home", b"home", profile_uuid="profile-home")

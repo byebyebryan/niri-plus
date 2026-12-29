@@ -750,6 +750,47 @@ class ControlsFrontend(unittest.TestCase):
         self.assertEqual(app._resume_state.page, Page.TARGET)
         self.assertEqual(app._authentication_prompt, "")
 
+    def test_old_pairing_approval_cannot_answer_a_refreshed_challenge(self):
+        app, backend = self.make(Utility.BLUETOOTH)
+        target = backend.snapshot(Utility.BLUETOOTH).targets[0]
+        callback(app, 1, selected_target(target.ref))
+        pending = PendingRef("pairing", target.ref, 1)
+
+        def challenge(code):
+            return OperationResult(ResultKind.NEEDS_CONFIRMATION, "Confirm pairing", target, pending,
+                                   confirmation_prompt="Does the device display " + code + "?")
+
+        first = app._handle_operation_result(app._resume_state, challenge("111111"), "pair-device")
+        stale = ScriptRequest(1, app._resume_state.payload(), row_info(first)[1])
+        responses = []
+        backend.respond_confirmation = lambda handle, accepted: responses.append((handle, accepted)) or OperationResult(
+            ResultKind.COMPLETE, "Paired", target)
+        backend.refresh = lambda handle: challenge("222222")
+        updated = callback(app, 10)
+        self.assertIn("222222", updated)
+        self.assertNotIn("222222", json.dumps([app._resume_state.payload(), row_info(updated)]))
+        rejected = app.handle(stale)
+        self.assertFalse(responses)
+        self.assertEqual(focused(rejected)["decision"], "cancel")
+        self.assertIn("222222", rejected)
+        callback(app, 1, row_info(rejected)[1])
+        self.assertEqual(responses, [(pending, True)])
+
+    def test_cancel_and_reopen_retires_the_old_wifi_save_choice(self):
+        app, backend = self.make(Utility.NETWORK)
+        target = TargetRef("access-point", "nm:ap:studio:wlan1:02")
+        frame = callback(app, 1, selected_target(target))
+        first = callback(app, 1, action_row(frame, "connect"))
+        stale = ScriptRequest(1, app._resume_state.payload(), row_info(first)[1])
+        frame = callback(app, 1, focused(first))
+        callback(app, 1, action_row(frame, "connect"))
+        rejected = app.handle(stale)
+        self.assertFalse(backend.events)
+        self.assertEqual(focused(rejected)["persistence"], "cancel")
+        callback(app, 1, row_info(rejected)[2])
+        requests = [e for e in backend.events if e["event"] == "execute"]
+        self.assertEqual([e["parameters"]["persistence"] for e in requests], ["once"])
+
     def test_only_a_cancellable_activation_offers_cancel_connection(self):
         app, backend = self.make(Utility.NETWORK)
         target = backend.snapshot(Utility.NETWORK).targets[0]

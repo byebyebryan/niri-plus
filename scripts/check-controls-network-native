@@ -169,6 +169,12 @@ managed=true
             for index in (0, 1):
                 result = settle(execute("Controls wired " + str(index), "connect"))
                 verify("Observed real wired activation " + str(index), result.kind == ResultKind.COMPLETE and result.target.active)
+            # Replay the owned request handle after this exact activation won
+            # the race with Cancel. The established link must stay connected.
+            completed = next(op.pending for op in backend._operations.values() if op.target_ref == result.target.ref)
+            late = backend.cancel(completed)
+            verify("Late cancellation leaves the established link up",
+                   late.kind == ResultKind.COMPLETE and late.target.active and target("Controls wired 1").active)
             verify("Observed IPv4 fact comes from real NM", any(f.label == "IPv4 addresses" and "192.0.2.2" in f.value
                                                                for f in target("Controls wired 0").facts))
             verify("Exact disconnect completes", settle(execute("Controls wired 0", "disconnect")).kind == ResultKind.COMPLETE)

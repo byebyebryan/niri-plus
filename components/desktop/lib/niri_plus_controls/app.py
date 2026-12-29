@@ -517,12 +517,11 @@ class ControlsApp:
             return self._render_confirmation(state, target)
         if state.page == Page.AUTH_CONFIRM:
             rows = [RofiRow(label, f"<b>{label}</b>",
-                            {"schema_version": 1, "row": "choice", "decision": decision,
-                             "target": state.target.to_json() if state.target else None})
+                            {**self._choice_identity(state), "decision": decision})
                     for decision, label in (("cancel", "Cancel pairing"), ("confirm", "Confirm matching code / authorize"))]
             self._resume_state = state
             return RofiFrame(prompt=self._prompt(state, target, "Pairing"),
-                             message=message_for_rows("pairing confirmation", self._authentication_prompt or "Pairing confirmation expired; cancel and retry.", "", self.appearance),
+                             message=message_for_rows("pairing confirmation", self._authentication_prompt or "Pairing confirmation expired; cancel and retry.", state.notice, self.appearance),
                              state=state.payload(), rows=rows, selected_index=0)
         if state.page == Page.CONNECT_CHOICE:
             return self._render_persistence_choice(state, target)
@@ -535,9 +534,15 @@ class ControlsApp:
             selected_index=0,
         )
 
+    def _choice_identity(self, state: UIState) -> dict[str, object]:
+        return {
+            "schema_version": 1, "row": "choice", "page": state.page.value,
+            "target": state.target.to_json() if state.target else None,
+            "action": state.pending_action, "revision": state.pending_revision, "review": self._review_id,
+        }
+
     def _render_confirmation(self, state: UIState, target: TargetSnapshot | None) -> RofiFrame:
-        identity = {"schema_version": 1, "row": "choice", "target": target.ref.to_json() if target else None,
-                    "action": state.pending_action, "revision": state.pending_revision, "review": self._review_id}
+        identity = self._choice_identity(state)
         cancel = RofiRow(
             text="Cancel",
             display="<b>Cancel</b>\n<span size=\"smaller\">Return without changing anything</span>",
@@ -578,7 +583,7 @@ class ControlsApp:
             RofiRow(
                 text=label,
                 display=f"<b>{_escape(label)}</b>\n<span size=\"smaller\">{_escape(detail)}</span>",
-                info={"schema_version": 1, "row": "choice", "persistence": key, "target": target.ref.to_json() if target else None},
+                info={**self._choice_identity(state), "persistence": key},
                 meta=_clean(f"{label} {detail} {target.title if target else ''}"),
             )
             for key, label, detail in choices
@@ -706,8 +711,9 @@ class ControlsApp:
 
         row_info = selected[1] if selected and selected[0] == "choice" else {}
         if state.page in {Page.AUTH_CONFIRM, Page.CONFIRM, Page.OPEN_WARNING, Page.CONNECT_CHOICE}:
-            if not state.target or row_info.get("target") != state.target.to_json():
-                return self._render(replace(state, notice="Choose a row for this target. Nothing was submitted.")).render()
+            if (not state.target or not self._review_id
+                    or any(row_info.get(key) != value for key, value in self._choice_identity(state).items())):
+                return self._render(replace(state, notice="That choice belongs to a different confirmation.")).render()
 
         if state.page == Page.AUTH_CONFIRM:
             if state.pending is None or row_info.get("decision") not in {"confirm", "cancel"}:
@@ -717,9 +723,6 @@ class ControlsApp:
             return self._handle_operation_result(state, result, state.pending_action)
 
         if state.page in {Page.CONFIRM, Page.OPEN_WARNING}:
-            if (row_info.get("action") != state.pending_action or row_info.get("revision") != state.pending_revision
-                    or row_info.get("review") != self._review_id):
-                return self._render(replace(state, notice="That choice belongs to a different confirmation.")).render()
             if row_info.get("decision") == "cancel":
                 return self._return_to_parent(replace(state, action_id=state.pending_action, notice="Cancelled; no change was submitted."))
             if row_info.get("decision") == "confirm":
@@ -801,6 +804,10 @@ class ControlsApp:
         if result.kind in {ResultKind.PENDING, ResultKind.NEEDS_CONFIRMATION}:
             if result.pending is None:
                 return self._render(replace(state, notice="Pending result has no owned request handle." )).render()
+            if result.kind == ResultKind.NEEDS_CONFIRMATION:
+                # A new BlueZ challenge can share the same pending handle.
+                # Never use its displayed code as a callback identifier.
+                self._review_id = uuid.uuid4().hex
             return_page = self._operation_return_page(state)
             return self._render(
                 replace(
@@ -814,7 +821,7 @@ class ControlsApp:
                     confirmation="",
                     pending_polls=0,
                     action_id="show-results" if action_id == "start-discovery" else "close-menu",
-                    notice=result.message,
+                    notice="" if result.kind == ResultKind.NEEDS_CONFIRMATION else result.message,
                 )
             ).render()
         if action_id in {"start-discovery", "rescan"} and result.kind == ResultKind.COMPLETE:

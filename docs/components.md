@@ -119,7 +119,8 @@ Historical recordings retain their component tuple and identity source in
 [media provenance](../assets/provenance.json), with their capture date and
 component version beside the player.
 
-The **0.12.0 source candidate** is unreleased. It adds selectable
+[Components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0)
+add selectable
 [Wi-Fi and Bluetooth actions](recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)
 and confirmed removal of saved networks and paired devices. Compared with
 0.11.0, two Python modules are new and eight have changed, all within

@@ -64,7 +64,12 @@ The build and module checks work offline after dependencies are installed. They
 use declared repository inputs; they do not inspect or operate a desktop.
 
 The 0.4.3 numbered Arch reference includes [direct Rofi controls](docs/recipes/rofi-controls.md).
-They can also be adopted separately. Native binding tests need the system
+For selectable [Wi-Fi and Bluetooth actions](docs/recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)
+and confirmed removal of saved networks and paired devices, install the controls
+from [components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0).
+The rest of the desktop can keep its existing versions.
+
+Native binding tests need the system
 Python with PyGObject/libnm/libsecret; environments without those bindings report
 explicit skips. Run the separate required native gate on an equipped machine:
 

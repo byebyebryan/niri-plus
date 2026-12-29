@@ -4,9 +4,9 @@ Network, Audio and Bluetooth use the same compact picker as the other Plus
 tools: search, choose a device, then run an explicit action. SwayNC remains the
 place to glance at status. Session and Clipboard keep their existing helpers.
 
-**Component 0.4.3.** These controls are included in the [Arch reference](../setup-agent.md)
-and can be installed separately. Component publication, personal-host admission
-and physical-device acceptance have their own checks.
+**Components 0.12.0** add [Wi-Fi and Bluetooth action menus](#wi-fi-and-bluetooth-actions)
+and **Forget**. You can install this update separately. The
+[Arch reference](../setup-agent.md) keeps the 0.4.3 action strip shown below.
 
 The [0.4.3 release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.4.3)
 pins the complete 44-file bundle, API 1:
@@ -61,9 +61,10 @@ device ownership; the helpers add no startup service.
 
 ### Wi-Fi and Bluetooth actions
 
-**0.12.0 candidate (unreleased).** These actions are available when building
-from the current source. The pinned 0.4.3 installation below keeps its
-original behavior. If your installer lists files individually, include
+[Components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0)
+provide these menus. Install the complete controls package, the
+`desktop-controls` helper and all three launchers together.
+If your installer lists files individually, include
 `action_menu.py` and `inventory.py` with the rest of `niri_plus_controls`.
 All three launchers use this package, including Audio.
 
@@ -177,8 +178,8 @@ Bluetooth discovery is explicit and bounded to 20 seconds. Only this client's
 scan is released on close. Pairing is a separate choice for a discovered device,
 with its address in Details, PIN/passkey input or a matching-code confirmation,
 and keyboard code/progress when required. Pairing never silently enables trust.
-**Trust device** is a separate confirmed operation. The pinned release has
-no Forget action.
+**Trust device** is a separate confirmed operation. To remove a pairing in
+0.12.0, see [Forget a network or device](#forget-a-network-or-device).
 **Cancel pairing** targets an owned outstanding Pair request; a connection wait
 uses **Stop waiting**, since it has no NM-style activation handle. Stopping a
 connection wait never rolls back an externally completed connection.
@@ -191,18 +192,28 @@ visual privacy, not a promise of isolated or erased process memory.
 ## Install with an agent
 
 Give your agent this recipe and let it inspect the existing configuration
-authority first. These steps use the exact source checkout or its verified
-component archive above. Record the source commit and bundle hash.
+authority first. Choose one version for all controls files.
+
+- For the **0.4.3 Arch reference**, use the source and hashes at the top of
+  this page.
+- For the **0.12.0 action menus**, use commit
+  [`bfced911beaa359f02cf3e0b81621a0115cbed69`](https://github.com/byebyebryan/niri-plus/tree/bfced911beaa359f02cf3e0b81621a0115cbed69)
+  or the [0.12.0 archive](https://github.com/byebyebryan/niri-plus/releases/download/components-v0.12.0/niri-plus-components-0.12.0.tar.gz).
+  Verify the archive and manifest against the 0.12.0 entry in the
+  [release catalog](../../data/component-releases.json). The identity digest
+  above also applies to this version.
+
+Record the source commit and bundle hash.
 Inspect existing files and keep preimages before merging; on a managed machine,
 change its configuration authority rather than copying over deployed files.
 No privileged service/network handover is part of this installation.
 
-Set `NIRI_PLUS_CHECKOUT` to a separate checkout at the identity/public-source
-snapshot above; do
-not change another working checkout's branch. Verify its commit and the identity
+Set `NIRI_PLUS_CHECKOUT` to a separate checkout at the selected commit.
+Leave existing checkouts on their current branches. Verify the commit and identity
 digest before using the paths below. Alternatively, verify the release archive's
 SHA-256 before extracting it, check the root manifest hash and every payload
-hash/mode, and supply the independently verified identity alongside that tree.
+hash/mode, and set `NIRI_PLUS_CHECKOUT` to the extracted root. Supply the
+independently verified identity at `$NIRI_PLUS_CHECKOUT/design/identity.json`.
 
 On Arch, the additional runtime interfaces are `python-gobject`, NetworkManager's
 libnm introspection, `libsecret`, `rofi`, `libpulse` (`pactl`) and `bluez`.
@@ -239,12 +250,17 @@ generated file's producer. The wrappers alone are not standalone downloads.
 
 For a fresh target with the reviewed source in `NIRI_PLUS_CHECKOUT`, the scoped
 copies are below. On an existing managed target, use its native configuration
-authority to produce these paths instead. `NIRI_PLUS_APPEARANCE` must name a new
-staging directory; retain its generated manifest with the execution record.
+authority to produce these paths instead. The renderer prints the new staging
+directory. Retain its generated manifest with the execution record.
 
 ```sh
+(
+set -eu
 NIRI_PLUS_DESKTOP="$NIRI_PLUS_CHECKOUT/components/desktop"
-NIRI_PLUS_APPEARANCE="${XDG_CACHE_HOME:-$HOME/.cache}/niri-plus/controls-appearance-0.4.3"
+NIRI_PLUS_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/niri-plus"
+mkdir -p "$NIRI_PLUS_CACHE"
+NIRI_PLUS_STAGE=$(mktemp -d "$NIRI_PLUS_CACHE/controls.XXXXXXXX")
+NIRI_PLUS_APPEARANCE="$NIRI_PLUS_STAGE/appearance"
 python3 "$NIRI_PLUS_CHECKOUT/components/appearance/render.py" \
   --identity "$NIRI_PLUS_CHECKOUT/design/identity.json" \
   --output "$NIRI_PLUS_APPEARANCE"
@@ -263,6 +279,7 @@ for utility in network audio bluetooth; do
   install -Dm644 "$NIRI_PLUS_DESKTOP/share/applications/niri-plus-$utility.desktop" \
     "$HOME/.local/share/applications/niri-plus-$utility.desktop"
 done
+)
 ```
 
 This renders all appearance outputs into staging but copies only the two

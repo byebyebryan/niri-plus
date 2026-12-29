@@ -156,8 +156,19 @@
       "source": "Niri Plus desktop component module"
     },
     {
+      "path": "examples/desktop/lib/niri_plus_controls/action_menu.py",
+      "sha256": "a8adb8b1222382abb4fbe89465aaea83d06a57b8735cd36b0bc07534c4c694f6",
+      "kind": "generated first-party component export",
+      "module": "desktop",
+      "generated": true,
+      "generated_by": "scripts/export-components.py",
+      "generated_from": "components/desktop/lib/niri_plus_controls/action_menu.py",
+      "component_version": "0.11.0",
+      "source": "Niri Plus desktop component module"
+    },
+    {
       "path": "examples/desktop/lib/niri_plus_controls/app.py",
-      "sha256": "ba3d76d8a9bbbcce9f03feedcbafc23987596d2db58c7ed027c1f8559970c962",
+      "sha256": "1f0507815fdaeffce9ea24e9b5c9cf22885a913d4daac3ef2f0a174b166f765f",
       "kind": "generated first-party component export",
       "module": "desktop",
       "generated": true,

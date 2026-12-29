@@ -9,6 +9,7 @@ import json
 import uuid
 from typing import Callable, Mapping, Sequence
 
+from .action_menu import ActionMenu
 from .appearance import ControlsAppearance
 from .inventory import SAVED, PickerInventory
 from .model import (
@@ -52,6 +53,8 @@ LIST_ACTIONS = (
     ActionSpec("open", "Open", ActionKind.NAVIGATE),
     ActionSpec("details", "Details", ActionKind.DETAIL),
 )
+DETAILS = ActionSpec("details", "Details", ActionKind.DETAIL)
+BACK = ActionSpec("back", "Back", ActionKind.BACK)
 PENDING_ACTIONS = (
     ActionSpec("close-menu", "Close menu", ActionKind.NAVIGATE),
     ActionSpec("cancel-connection", "Cancel connection", ActionKind.OPERATION),
@@ -206,6 +209,7 @@ class ControlsApp:
         self._actions: dict[TargetRef, tuple[ActionSpec, ...]] = {}
         self._wifi_scans: dict[TargetRef, PendingRef] = {}
         self._resume_state: UIState | None = None
+        self._reconnect: tuple[TargetRef, str] | None = None
         self._authentication_prompt = ""
 
     def handle(self, request: ScriptRequest) -> str | None:
@@ -235,8 +239,27 @@ class ControlsApp:
             self._refresh_inventory()
             state = replace(state, notice="This picker state belongs to another invocation; reopened the inventory.")
             return self._render(state).render()
+        if self._resume_state is None or state.payload() != self._resume_state.payload():
+            # A callback from an older page must never restore a retired
+            # operation or approve a different confirmation on this target.
+            current = self._resume_state or UIState.initial(self.utility, self.invocation_id)
+            return self._render(replace(current, notice="The menu changed. Review the current choices.")).render()
 
         selected = selected_info(request.info)
+        menu = self._action_menu(state)
+        if menu:
+            chosen = menu.selected(selected)
+            if request.retv in (ROFI_RETV_CUSTOM_7, ROFI_RETV_CUSTOM_8, ROFI_RETV_SELECTED):
+                if chosen is None:
+                    return self._render(replace(state, notice="The selected row no longer matches this menu.")).render()
+                if request.retv != ROFI_RETV_SELECTED:
+                    direction = 1 if request.retv == ROFI_RETV_CUSTOM_7 else -1
+                    return self._render(self._choose(state, menu.cycle(chosen, direction))).render()
+                if not chosen.enabled:
+                    return self._render(replace(state, notice=chosen.disabled_reason or "Action unavailable.")).render()
+                return self._accept(self._choose(state, chosen), selected, shown=chosen)
+            if chosen and chosen.enabled:
+                state = self._choose(state, chosen)
         if request.retv in (ROFI_RETV_CUSTOM_7, ROFI_RETV_CUSTOM_8):
             return self._cycle(state, selected, 1 if request.retv == ROFI_RETV_CUSTOM_7 else -1)
         if request.retv == ROFI_RETV_CUSTOM_1:
@@ -285,7 +308,7 @@ class ControlsApp:
             return LIST_ACTIONS
         if state.page == Page.TARGET:
             if target is None:
-                return (ActionSpec("details", "Details", ActionKind.DETAIL), ActionSpec("back", "Back", ActionKind.BACK))
+                return (DETAILS, BACK)
             native = self._actions.get(target.ref, ())
             if target.availability != Availability.AVAILABLE:
                 native = ()
@@ -295,12 +318,16 @@ class ControlsApp:
                 default = tuple(item for item in native if item.action_id == "set-default")
                 actions = ([ActionSpec("adjust", "Adjust", ActionKind.NAVIGATE)] if adjust else [])
                 actions.extend(default)
-                actions.extend((ActionSpec("details", "Details", ActionKind.DETAIL), ActionSpec("back", "Back", ActionKind.BACK)))
+                actions.extend((DETAILS, BACK))
                 return tuple(actions)
-            return tuple(native) + (
-                ActionSpec("details", "Details", ActionKind.DETAIL),
-                ActionSpec("back", "Back", ActionKind.BACK),
-            )
+            # The order stays fixed while the highlight moves. Only a known
+            # disconnected Bluetooth device can lead with Connect.
+            if self._reconnect == (target.ref, target.revision):
+                connect = next((a for a in native if a.action_id == "set-device-connection"
+                                and a.enabled and a.parameters.get("desired_connected") is True), None)
+                if connect:
+                    return (connect, DETAILS, *(a for a in native if a is not connect), BACK)
+            return (DETAILS, *native, BACK)
         if state.page == Page.ADJUST and target is not None:
             native = self._actions.get(target.ref, ())
             adjust_ids = {"volume-up", "volume-down", "mute"}
@@ -319,11 +346,24 @@ class ControlsApp:
             return (PENDING_ACTIONS[0],)
         return ()
 
+    def _action_menu(self, state: UIState, actions: tuple[ActionSpec, ...] | None = None) -> ActionMenu | None:
+        if (self.utility == Utility.AUDIO or state.page not in {Page.TARGET, Page.PENDING}
+                or state.target is None):
+            return None
+        target = self._target(state.target)
+        return ActionMenu(actions or self._rows_action_set(state, target), state.target,
+                          target.revision if target else "", state.pending)
+
+    @staticmethod
+    def _choose(state: UIState, action: ActionSpec) -> UIState:
+        return replace(state, action_id=action.action_id, visible_action_label=action.label,
+                       visible_action_parameters=dict(action.parameters), notice="")
+
     def _active_action(self, state: UIState, target: TargetSnapshot | None) -> tuple[tuple[ActionSpec, ...], UIState]:
         actions = self._rows_action_set(state, target)
         if not actions:
             return actions, replace(state, action_id="")
-        current = next((item for item in actions if item.action_id == state.action_id), None)
+        current = next((item for item in actions if item.action_id == state.action_id and item.enabled), None)
         if current and current.action_id == "set-device-connection" and target:
             shown = (state.visible_action_parameters or {}).get("device_revision")
             if shown and shown != target.revision:
@@ -414,15 +454,22 @@ class ControlsApp:
                              state.payload(), [self._back_row(state.target, "Return to the list")], selected_index=0)
         if state.page in {Page.TARGET, Page.ADJUST, Page.PENDING}:
             actions, state = self._active_action(state, target)
+            menu = self._action_menu(state, actions)
+            context = self._context_for(target, state)
+            if state.page == Page.PENDING and self._authentication_prompt:
+                context += " · " + self._authentication_prompt
+            if menu:
+                parent = "Saved networks" if state.parent_page == Page.SAVED else self.utility.value.title()
+                index = next(i for i, action in enumerate(actions) if action.action_id == state.action_id)
+                self._resume_state = state
+                return RofiFrame(self._prompt(state, target), menu.message(context, state.notice),
+                                 state.payload(), menu.rows(target, parent, self.appearance), selected_index=index)
             rows: list[RofiRow]
             if target is None:
                 rows = [self._message_row("Target unavailable", "Refresh the inventory before continuing", selectable=False)]
                 state = replace(state, notice=state.notice or "Target is unavailable")
             else:
                 rows = [row_for_target(target, self.appearance)]
-            context = self._context_for(target, state)
-            if state.page == Page.PENDING and self._authentication_prompt:
-                context += " · " + self._authentication_prompt
             message = message_for_actions(actions, state.action_id, context, state.notice, self.appearance)
             self._resume_state = state
             return RofiFrame(
@@ -474,10 +521,12 @@ class ControlsApp:
         )
 
     def _render_confirmation(self, state: UIState, target: TargetSnapshot | None) -> RofiFrame:
+        identity = {"schema_version": 1, "row": "choice", "target": target.ref.to_json() if target else None,
+                    "action": state.pending_action, "revision": state.pending_revision}
         cancel = RofiRow(
             text="Cancel",
             display="<b>Cancel</b>\n<span size=\"smaller\">Return without changing anything</span>",
-            info={"schema_version": 1, "row": "choice", "decision": "cancel", "target": target.ref.to_json() if target else None},
+            info={**identity, "decision": "cancel"},
             meta=_clean(f"Cancel {target.title if target else ''} {state.confirmation}"),
         )
         confirm_label = self._confirmation_label(state, target)
@@ -486,7 +535,7 @@ class ControlsApp:
         confirm = RofiRow(
             text=_clean(confirm_label, limit=512),
             display=f"<b>{_escape(confirm_label, limit=512)}</b>\n<span size=\"smaller\">{_escape(state.confirmation or 'Confirm this operation')}</span>",
-            info={"schema_version": 1, "row": "choice", "decision": "confirm", "target": target.ref.to_json() if target else None},
+            info={**identity, "decision": "confirm"},
             meta=_clean(f"{confirm_label} {target.title if target else ''} {state.confirmation}"),
         )
         context = state.confirmation or "Confirm this exact operation?"
@@ -539,7 +588,8 @@ class ControlsApp:
                     return action.action_id
         return "details"
 
-    def _accept(self, state: UIState, selected: tuple[str, Mapping[str, object]] | None) -> str | None:
+    def _accept(self, state: UIState, selected: tuple[str, Mapping[str, object]] | None,
+                *, shown: ActionSpec | None = None) -> str | None:
         if state.page in {Page.LIST, Page.SAVED}:
             if state.page == Page.SAVED and selected and selected[0] == "back":
                 return self._return_to_parent(replace(state, return_target=SAVED, notice=""))
@@ -567,6 +617,7 @@ class ControlsApp:
             if state.action_id == "details":
                 return self._render(replace(state, page=Page.DETAILS, return_page=state.page)).render()
             state = replace(state, page=Page.TARGET, return_page=None, action_id=self._opening_action(targets[index], target))
+            self._reconnect = (ref, target.revision) if state.action_id == "set-device-connection" else None
             if entry in self._lists.discovery:
                 action = next((a for a in self._actions[ref] if a.action_id == "start-discovery" and a.enabled), None)
                 if not action or target.state.get("powered") is not True:
@@ -575,7 +626,7 @@ class ControlsApp:
             return self._render(state).render()
 
         if state.page in {Page.TARGET, Page.ADJUST}:
-            ref = self._selected_target(selected)
+            ref = state.target if shown else self._selected_target(selected)
             if state.target is None or ref != state.target:
                 return self._render(replace(state, notice="Pinned target identity did not match the selected row; no action was run."), selected=selected).render()
             if state.action_id == "back":
@@ -590,7 +641,8 @@ class ControlsApp:
                 return self._render(replace(state, page=Page.ADJUST, return_page=Page.TARGET, action_id="volume-up", notice=""), selected=selected).render()
             action = self._fresh_action(state)
             if action is None:
-                return self._render(replace(state, notice="The selected operation changed or is unavailable. Review the refreshed action labels."), selected=selected).render()
+                return self._render(replace(state, action_id="details" if shown else state.action_id,
+                                            notice="The selected operation changed or is unavailable. Review the refreshed action labels.")).render()
             if not action.enabled:
                 return self._render(
                     replace(state, notice=action.disabled_reason or f"{action.label} is unavailable; no operation was run."),
@@ -599,6 +651,9 @@ class ControlsApp:
             target = self._target(ref)
             if target is None:
                 return self._render(replace(state, notice="Pinned target is no longer available.")).render()
+            if shown and (action != shown or not selected or target.revision != selected[1].get("revision")):
+                return self._render(replace(state, action_id="details",
+                                            notice="Observed state changed. Review the updated action before continuing.")).render()
             if action.label != state.visible_action_label or dict(action.parameters) != dict(state.visible_action_parameters or {}):
                 return self._render(replace(state, notice="Observed state changed. Review the updated action before continuing."), selected=selected).render()
             connect = action.action_id == "connect"
@@ -639,6 +694,8 @@ class ControlsApp:
             return self._handle_operation_result(state, result, state.pending_action)
 
         if state.page in {Page.CONFIRM, Page.OPEN_WARNING}:
+            if row_info.get("action") != state.pending_action or row_info.get("revision") != state.pending_revision:
+                return self._render(replace(state, notice="That choice belongs to a different confirmation.")).render()
             if row_info.get("decision") == "cancel":
                 return self._return_to_parent(replace(state, action_id=state.pending_action, notice="Cancelled; no change was submitted."))
             if row_info.get("decision") == "confirm":
@@ -678,6 +735,9 @@ class ControlsApp:
     def _submit(self, state: UIState, action: ActionSpec, revision: str) -> str:
         if state.target is None:
             return self._render(replace(state, notice="No pinned target is available." )).render()
+        # A restarted Rofi may initially focus row zero. The two-Enter
+        # shortcut expires on submission, even when the request fails.
+        self._reconnect = None
         request = OperationRequest(
             invocation_id=self.invocation_id,
             request_id=str(uuid.uuid4()),
@@ -744,7 +804,7 @@ class ControlsApp:
         if state.target:
             self._target(state.target, fresh=True)
         page = self._operation_return_page(state)
-        if action_id == "set-device-connection":
+        if self.utility != Utility.AUDIO and page == Page.TARGET:
             # Repeating Enter after an operation must not reverse it or retry it.
             action_id = "details"
         return self._render(replace(
@@ -796,11 +856,16 @@ class ControlsApp:
         if state.page in {Page.LIST, Page.SAVED}:
             return self._reload_list(replace(state, notice=""), selected, refresh=True)
         if state.target is not None:
+            previous = self._target(state.target)
             target = self._target(state.target, fresh=True)
             if target is not None:
                 notice = self._scan_selected_adapter(target.ref) if state.page == Page.TARGET else ""
                 if notice:
-                    self._target(target.ref, fresh=True)
+                    target = self._target(target.ref, fresh=True)
+                if (state.page == Page.TARGET and self.utility != Utility.AUDIO
+                        and previous and target and previous.revision != target.revision):
+                    self._reconnect = None
+                    state = replace(state, action_id="details")
                 state = replace(state, notice=notice or "Target state refreshed.")
             else:
                 state = replace(state, notice="Pinned target is unavailable; return to the list to choose another.")
@@ -845,7 +910,11 @@ class ControlsApp:
         direction: int,
     ) -> str:
         if state.page in {Page.DETAILS, Page.CONFIRM, Page.OPEN_WARNING, Page.AUTH_CONFIRM, Page.CONNECT_CHOICE}:
-            return self._render(state, selected=selected).render()
+            frame = self._render(state)
+            if selected:
+                index = next((i for i, row in enumerate(frame.rows) if row.info == selected[1]), frame.selected_index)
+                frame = replace(frame, selected_index=index)
+            return frame.render()
         target = self._target(state.target) if state.target else None
         actions, state = self._active_action(state, target)
         if len(actions) < 2:
@@ -1013,6 +1082,10 @@ class ControlsApp:
         if target is None:
             return "Target state is unavailable"
         context = " · ".join(dict.fromkeys(term for term in (*target.status.split(" · "), *target.summary.split(" · ")) if term))
+        if self.utility == Utility.BLUETOOTH and state.page == Page.TARGET:
+            address = target.state.get("address")
+            if address and str(address) not in target.title:
+                context += f" · {address}"
         if self.utility == Utility.NETWORK and target.state.get("security") == "advanced" and not target.active:
             hint = "Open nm-connection-editor from Advanced settings" if self.advanced_available else "Requires nm-connection-editor"
             context += f" · {hint}"

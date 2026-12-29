@@ -647,8 +647,7 @@ def password_escape_flow(desktop: Path, temp: Path, output_dir: Path, base_env: 
         target = wait_callback(trace, predicate=lambda item: item.get("state", {}).get("page") == "target", proc=proc)
         if target.get("state", {}).get("target", {}).get("stable_id") != "nm:ap:studio:wlan1:02":
             raise RuntimeError("password prompt flow did not pin the unsaved Studio access point")
-        wtype(env, "-k", "Tab")
-        wtype(env, "-k", "Tab")
+        wtype(env, "-k", "Down")
         wtype(env, "-k", "Return")
         wait_callback(trace, predicate=lambda item: item.get("state", {}).get("page") == "connect-choice", proc=proc)
         wtype(env, "-k", "Down")

@@ -45,7 +45,7 @@ class ComponentContracts(unittest.TestCase):
             second = self.archive(root, "second")
             self.assertEqual(first.read_bytes(), second.read_bytes())
             # Keep a fixed source-only ceiling. The inventory has grown from
-            # 44 files at 128 KiB to 51 with power, away and picker modules.
+            # 44 files at 128 KiB to 52 with power, away and picker modules.
             self.assertLess(first.stat().st_size, 144 * 1024)
 
             with tarfile.open(first, "r:gz") as archive:

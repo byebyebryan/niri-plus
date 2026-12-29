@@ -38,10 +38,10 @@ Network. Earlier captures retain the volume/mute adjustment and restoration sequ
 ## Everyday use
 
 Open `Mod+D` and choose **Network**, **Audio** or **Bluetooth**. Up/Down moves
-through devices. The landing list has fixed **Open / Details** actions; Tab
-and Shift+Tab cycle them. Open pins the chosen device into a focused page,
-where the strip presents that device's operations. Enter runs the visible
-action. Left/Right and Ctrl+B/Ctrl+F edit search; Escape/Ctrl+G closes the menu.
+through devices. The landing list has fixed **Open / Details** actions.
+Tab and Shift+Tab cycle them. Open pins the chosen device into a focused page.
+The pinned release shows its operations in a strip. Enter runs the selected
+action. Left/Right and Ctrl+B/Ctrl+F edit search. Escape/Ctrl+G closes the menu.
 Back restores the list's filter and selection. Alt+R refreshes native facts
 and requests a bounded scan for the selected Wi-Fi adapter when available.
 The focused adapter also exposes an explicit Rescan action. Editable lists
@@ -64,6 +64,10 @@ device ownership; the helpers add no startup service.
 These changes apply when building from the current source. The pinned 0.4.3
 installation below keeps its original behavior.
 
+- Open a Network or Bluetooth item to see its actions. Use **Up/Down** and
+  **Enter** to choose a row. **Tab** and **Shift+Tab** move the same
+  highlight through common actions, skipping disabled rows and trust changes.
+  Progress screens use the same controls. Audio keeps its action strip.
 - Search filters the list. On a pinned item, all facts and choices stay
   visible or reachable by scrolling. **Back** restores the filtered list.
   In Details, use **Up/Down** to scroll, **Alt+R** to reread the values and
@@ -91,7 +95,8 @@ installation below keeps its original behavior.
 - To reconnect a trusted, paired device with a unique name, select it and
   press **Enter** to open it. If **Connect** is highlighted, press **Enter**
   again. A change in the device or its connection cancels that shortcut.
-  Other devices open on **Details**. Use **Tab** to choose an action.
+  Other devices open on **Details**. After a connection attempt the menu
+  returns to **Details**, so another Enter only shows information.
 - Choose **Find devices** for a powered adapter to start discovery directly
   from the list. **Details** on that row shows the adapter without scanning.
   Press **Enter** on **Show results now** or wait up to 20 seconds.

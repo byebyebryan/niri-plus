@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -78,6 +79,15 @@ def row_info(frame):
     return info_rows
 
 
+def focused(frame):
+    index = int(re.search(r"\x00new-selection\x1f(\d+)", frame)[1])
+    return row_info(frame)[index]
+
+
+def action_row(frame, action_id):
+    return next(info for info in row_info(frame) if info.get("action") == action_id)
+
+
 class ControlsFrontend(unittest.TestCase):
     speaker = TargetRef("bluetooth-device", "bluez:/org/bluez/hci0/dev_11_22_33_44_55_66")
 
@@ -85,18 +95,63 @@ class ControlsFrontend(unittest.TestCase):
         app, backend = self.make(Utility.BLUETOOTH)
         selected = selected_target(self.speaker)
         pinned = callback(app, 1, selected)
-        self.assertIn("[Connect]", pinned)
+        self.assertEqual(focused(pinned)["action"], "set-device-connection")
+        self.assertNotIn("[Connect]", pinned, "a second action indicator would drift on arrow movement")
         self.assertFalse(backend.events)
-        result = callback(app, 1, selected)
-        self.assertIn("[Details]", result)
+        result = callback(app, 1, focused(pinned))
+        self.assertEqual(focused(result)["action"], "details")
         self.assertTrue(backend.target(self.speaker).active)
         self.assertEqual(len(backend.events), 1)
         self.assertEqual(backend.events[0]["action"], "set-device-connection")
         self.assertIs(backend.events[0]["parameters"]["desired_connected"], True)
-        details = callback(app, 1, selected)
+        details = callback(app, 1, focused(result))
         self.assertEqual(app._resume_state.page, Page.DETAILS)
         self.assertIn("Connected", details)
         self.assertEqual(len(backend.events), 1)
+
+    def test_quick_actions_start_at_the_arrow_highlight_and_skip_infrequent_or_disabled_rows(self):
+        app, backend = self.make(Utility.BLUETOOTH)
+        original = backend.actions
+        backend.actions = lambda ref: (*original(ref),
+            ActionSpec("set-device-trust", "Stop trusting device", ActionKind.CONFIRM),
+            ActionSpec("rescan", "Unavailable", ActionKind.OPERATION, enabled=False, disabled_reason="Unavailable"),
+        )
+        menu = callback(app, 1, selected_target(self.speaker))
+        self.assertEqual([r["action"] for r in row_info(menu)],
+                         ["set-device-connection", "details", "set-device-trust", "rescan", "back"])
+        self.assertIn("\x1fnonselectable\x1ftrue", parse_records(menu)[3])
+        self.assertTrue(all("\x1fpermanent\x1ftrue" in row for row in parse_records(menu)))
+        for code, start, expected in (
+            (16, "set-device-trust", "back"), (17, "back", "details"),
+            (16, "back", "set-device-connection"), (17, "set-device-connection", "back"),
+            (16, "details", "back"), (10, "set-device-trust", "set-device-trust"),
+        ):
+            menu = callback(app, code, action_row(menu, start))
+            self.assertEqual(focused(menu)["action"], expected)
+        callback(app, 1, action_row(menu, "rescan"))
+        self.assertFalse(backend.events)
+        confirm = callback(app, 1, action_row(menu, "set-device-trust"))
+        self.assertEqual(focused(confirm)["decision"], "cancel")
+        self.assertEqual(focused(callback(app, 16, row_info(confirm)[1]))["decision"], "confirm")
+        self.assertFalse(backend.events)
+
+    def test_pending_rows_are_bound_to_the_current_request(self):
+        app, backend = self.make(Utility.BLUETOOTH)
+        callback(app, 1, selected_target(self.speaker))
+        calls = []
+        backend.cancel = lambda handle: calls.append(handle) or OperationResult(ResultKind.CANCELLED)
+        for generation in (1, 2):
+            handle = PendingRef("attempt", self.speaker, generation)
+            pending = app._handle_operation_result(app._resume_state,
+                OperationResult(ResultKind.PENDING, "Connecting", backend.target(self.speaker), handle),
+                "set-device-connection")
+            self.assertEqual([r["action"] for r in row_info(pending)], ["close-menu", "stop-waiting"])
+            if generation == 1:
+                earlier = action_row(pending, "stop-waiting")
+        callback(app, 1, earlier)
+        self.assertFalse(calls)
+        callback(app, 1, action_row(pending, "stop-waiting"))
+        self.assertEqual(calls, [handle])
 
     def test_only_a_known_unambiguous_disconnected_device_highlights_connect(self):
         for changes in (
@@ -108,8 +163,9 @@ class ControlsFrontend(unittest.TestCase):
                 backend._records[self.speaker].state.update(changes)
                 app, _ = self.make(Utility.BLUETOOTH, backend)
                 selected = selected_target(self.speaker)
-                self.assertIn("[Details]", callback(app, 1, selected))
-                callback(app, 1, selected)
+                opened = callback(app, 1, selected)
+                self.assertEqual(focused(opened)["action"], "details")
+                callback(app, 1, focused(opened))
                 self.assertEqual(app._resume_state.page, Page.DETAILS)
                 self.assertFalse(backend.events)
 
@@ -120,13 +176,14 @@ class ControlsFrontend(unittest.TestCase):
                     app, backend = self.make(Utility.BLUETOOTH)
                     selected = selected_target(self.speaker)
                     if phase != "open":
-                        self.assertIn("[Connect]", callback(app, 1, selected))
+                        selected = focused(callback(app, 1, selected))
+                        self.assertEqual(selected["action"], "set-device-connection")
                     record = backend._records[self.speaker]
                     record.state.update(changes)
                     backend._bump(record)
                     reviewed = callback(app, 10 if phase == "refresh" else 1, selected)
-                    self.assertIn("[Details]", reviewed)
-                    callback(app, 1, selected)
+                    self.assertEqual(focused(reviewed)["action"], "details")
+                    callback(app, 1, focused(reviewed))
                     self.assertEqual(app._resume_state.page, Page.DETAILS)
                     self.assertFalse(backend.events)
 
@@ -138,12 +195,27 @@ class ControlsFrontend(unittest.TestCase):
         self.assertEqual(app._resume_state.page, Page.DETAILS)
         callback(app, 1, row_info(details)[-1])
         self.assertFalse(backend.events)
-        self.assertIn("[Connect]", callback(app, 1, selected))
+        opened = callback(app, 1, selected)
+        self.assertEqual(focused(opened)["action"], "set-device-connection")
         attempts = []
         backend.execute = lambda request: attempts.append(request) or OperationResult(ResultKind.ERROR, "Fixture failed")
-        self.assertIn("[Details]", callback(app, 1, selected))
-        callback(app, 1, selected)
+        result = callback(app, 1, focused(opened))
+        self.assertEqual(focused(result)["action"], "details")
+        self.assertEqual(row_info(result)[0]["action"], "details")
+        callback(app, 1, focused(result))
         self.assertEqual(len(attempts), 1)
+
+    def test_radio_does_not_highlight_the_reverse_operation_after_a_change(self):
+        app, backend = self.make(Utility.NETWORK)
+        radio = TargetRef("radio", "nm:radio:wifi")
+        menu = callback(app, 1, selected_target(radio))
+        review = callback(app, 1, action_row(menu, "set-wifi-radio"))
+        result = callback(app, 1, row_info(review)[1])
+        self.assertIn("Turn Wi-Fi on", result)
+        self.assertEqual(focused(result)["action"], "details")
+        callback(app, 1, focused(result))
+        self.assertEqual(app._resume_state.page, Page.DETAILS)
+        self.assertEqual(len(backend.events), 1)
 
     def test_saved_networks_are_searchable_and_back_survives_a_filter(self):
         app, backend = self.make(Utility.NETWORK)
@@ -159,12 +231,13 @@ class ControlsFrontend(unittest.TestCase):
         self.assertEqual(back["row"], "back")
         self.assertIn("\x1fpermanent\x1ftrue", parse_records(rows)[-1])
         self.assertNotIn("\x1fpermanent\x1ftrue", parse_records(rows)[0])
-        self.assertNotIn("Connect", callback(app, 1, guest))
-        facts = callback(app, 1, guest)
+        opened = callback(app, 1, guest)
+        self.assertNotIn("connect", [i["action"] for i in row_info(opened)])
+        facts = callback(app, 1, focused(opened))
         self.assertEqual(app._resume_state.page, Page.DETAILS)
-        callback(app, 1, row_info(facts)[-1])
-        callback(app, 16, guest)
-        callback(app, 1, guest)
+        opened = callback(app, 1, row_info(facts)[-1])
+        back_action = callback(app, 16, focused(opened))
+        callback(app, 1, focused(back_action))
         self.assertEqual(app._resume_state.page, Page.SAVED)
         self.assertEqual(app._resume_state.return_target.to_json(), guest["ref"])
         del backend._records[TargetRef.from_json(guest["ref"])]
@@ -283,24 +356,19 @@ class ControlsFrontend(unittest.TestCase):
             self.assertIn("\x00keep-filter\x1ftrue", frame)
 
         self.assertNotIn(permanent, callback(app, 0))
-        assert_visible(callback(app, 1, selected))
-        details = callback(app, 1, selected)
+        frame = callback(app, 1, selected)
+        assert_visible(frame)
+        details = callback(app, 1, focused(frame))
         assert_visible(details)
-        callback(app, 1, next(row for row in row_info(details) if row["row"] == "back"))
-        callback(app, 16, selected)
-        callback(app, 16, selected)
-        choices = callback(app, 1, selected)
+        frame = callback(app, 1, next(row for row in row_info(details) if row["row"] == "back"))
+        choices = callback(app, 1, action_row(frame, "connect"))
         self.assertEqual([i["persistence"] for i in row_info(choices)], ["cancel", "remember", "once"])
         assert_visible(choices)
-        callback(app, 1, row_info(choices)[0])
-        callback(app, 16, selected)
-        callback(app, 16, selected)
-        self.assertNotIn(permanent, callback(app, 1, selected))
+        frame = callback(app, 1, row_info(choices)[0])
+        self.assertNotIn(permanent, callback(app, 1, action_row(frame, "back")))
         home = selected_target(TargetRef("connection", "nm:uuid:home-001"))
-        callback(app, 1, home)
-        callback(app, 16, home)
-        callback(app, 16, home)
-        confirmation = callback(app, 1, home)
+        frame = callback(app, 1, home)
+        confirmation = callback(app, 1, action_row(frame, "disconnect"))
         assert_visible(confirmation)
         self.assertEqual([i["decision"] for i in row_info(confirmation)], ["cancel", "confirm"])
         self.assertFalse(backend.events)
@@ -309,8 +377,8 @@ class ControlsFrontend(unittest.TestCase):
         app, backend = self.make(Utility.NETWORK)
         ref = TargetRef("access-point", "nm:ap:studio:wlan1:02")
         selected = selected_target(ref)
-        callback(app, 1, selected)
-        self.assertIn("42%", callback(app, 1, selected))
+        opened = callback(app, 1, selected)
+        self.assertIn("42%", callback(app, 1, focused(opened)))
         record = backend._records[ref]
         record.details["Signal"] = "81%"
         record.state["signal"] = 81
@@ -353,19 +421,19 @@ class ControlsFrontend(unittest.TestCase):
         self.assertIn("Turn Bluetooth on", refreshed)
         self.assertNotIn("Find devices", refreshed)
         self.assertEqual(peer.reads, 3)
-        callback(app, 16, selected)
+        cycled = callback(app, 16, focused(refreshed))
+        self.assertEqual(focused(cycled)["action"], "set-adapter-power")
         self.assertEqual(peer.reads, 3, "cycling actions must use the frame already on screen")
 
     def test_missing_pinned_device_retires_actions_but_back_remains_usable(self):
         app, backend = self.make(Utility.NETWORK)
         ref = TargetRef("connection", "nm:uuid:home-001")
         selected = selected_target(ref)
-        callback(app, 1, selected)
-        callback(app, 16, selected)
-        callback(app, 16, selected)
+        opened = callback(app, 1, selected)
+        frame = callback(app, 16, focused(opened))
         self.assertEqual(app._resume_state.action_id, "disconnect")
         del backend._records[ref]
-        gone = callback(app, 10, selected)
+        gone = callback(app, 10, focused(frame))
         self.assertNotIn("Disconnect", gone)
         self.assertNotIn(ref, app._targets)
         self.assertNotIn(ref, app._actions)
@@ -417,12 +485,12 @@ class ControlsFrontend(unittest.TestCase):
                 backend.refresh = lambda handle: calls.append(("poll", handle)) or complete
                 backend.cancel = lambda handle: calls.append(("finish", handle)) or complete
                 selected = selected_target(adapter)
-                for key in (1, 16, 16, 1):
-                    frame = callback(app, key, selected)
+                frame = callback(app, 1, selected)
+                frame = callback(app, 1, action_row(frame, "start-discovery"))
                 self.assertEqual(app._resume_state.page, Page.PENDING)
                 self.assertIn("Show results now", frame)
                 self.assertNotIn("Cancel connection", frame)
-                frame = callback(app, 1, selected) if early else callback(app, 28)
+                frame = callback(app, 1, focused(frame)) if early else callback(app, 28)
                 self.assertEqual(calls, [("finish" if early else "poll", pending)])
                 self.assertEqual(app._resume_state.page, Page.LIST)
                 self.assertIsNone(app._resume_state.pending)
@@ -436,18 +504,17 @@ class ControlsFrontend(unittest.TestCase):
                 target = TargetRef("access-point", "nm:ap:studio:wlan1:02")
                 backend._records[target].state["security"] = security
                 selected = selected_target(target)
-                for key in (1, 16, 16):
-                    callback(app, key, selected)
+                frame = callback(app, 1, selected)
                 link = "original"
                 backend.actions = lambda ref: (ActionSpec("connect", "Switch network", ActionKind.CONFIRM,
                     {"replace_fingerprint": link, "persistence_choice_required": True},
                     "Switch from Juniper to Studio on wlan1?"),)
                 requests = []
                 backend.execute = lambda request: requests.append(request) or OperationResult(ResultKind.COMPLETE, "Connected")
-                frame = callback(app, 1, selected)
+                frame = callback(app, 1, action_row(frame, "connect"))
                 self.assertEqual(app._resume_state.page, Page.TARGET, "an unexpected switch needs a fresh review")
                 self.assertIn("Observed state changed", frame)
-                frame = callback(app, 1, selected)
+                frame = callback(app, 1, action_row(frame, "connect"))
                 self.assertIn("Switch from Juniper", frame)
                 self.assertEqual(app._resume_state.page, Page.OPEN_WARNING if security == "open" else Page.CONFIRM)
                 if security == "open":
@@ -457,10 +524,10 @@ class ControlsFrontend(unittest.TestCase):
                 frame = callback(app, 1, choices[1])
                 self.assertEqual(app._resume_state.page, Page.CONNECT_CHOICE)
                 link = "reconnected"
-                callback(app, 1, row_info(frame)[2])
+                frame = callback(app, 1, row_info(frame)[2])
                 self.assertEqual(app._resume_state.page, Page.TARGET)
                 self.assertFalse(requests)
-                frame = callback(app, 1, selected)
+                frame = callback(app, 1, action_row(frame, "connect"))
                 frame = callback(app, 1, row_info(frame)[1])
                 callback(app, 1, row_info(frame)[2])
                 self.assertEqual([request.parameters for request in requests],
@@ -472,17 +539,15 @@ class ControlsFrontend(unittest.TestCase):
         record = backend._records[target]
         record.state["security"] = "open"
         selected = selected_target(target)
-        callback(app, 1, selected)
-        while app._resume_state.action_id != "connect":
-            callback(app, 16, selected)
         frame = callback(app, 1, selected)
+        frame = callback(app, 1, action_row(frame, "connect"))
         self.assertEqual(app._resume_state.page, Page.OPEN_WARNING)
         self.assertIn("does not encrypt wireless traffic", frame)
         choices = row_info(frame)
         self.assertEqual(choices[0]["decision"], "cancel")
-        callback(app, 1, choices[0])
+        frame = callback(app, 1, choices[0])
         self.assertFalse(backend.events)
-        frame = callback(app, 1, selected)
+        frame = callback(app, 1, action_row(frame, "connect"))
         confirm = next(info for info in row_info(frame) if info["decision"] == "confirm")
         record.state["security"] = "wpa-psk"
         record.revision += 1
@@ -494,8 +559,8 @@ class ControlsFrontend(unittest.TestCase):
         app, backend = self.make(Utility.NETWORK)
         radio = TargetRef("radio", "nm:radio:wifi")
         selected = selected_target(radio)
-        for key in (1, 16, 16, 1):
-            callback(app, key, selected)
+        frame = callback(app, 1, selected)
+        callback(app, 1, action_row(frame, "set-wifi-radio"))
         self.assertEqual(app._resume_state.page, Page.CONFIRM)
         backend._records[radio].state["powered"] = False
         frame = callback(app, 10)
@@ -595,13 +660,16 @@ class ControlsFrontend(unittest.TestCase):
     def test_pinned_target_rejects_other_duplicate_row_identity(self):
         app, backend = self.make(Utility.NETWORK)
         target = TargetRef("access-point", "nm:ap:studio:wlan1:02")
-        callback(app, 1, selected_target(target))
+        frame = callback(app, 1, selected_target(target))
         self.assertEqual(app._resume_state.page, Page.TARGET)
         other = TargetRef("access-point", "nm:ap:studio:wlan0:01")
-        callback(app, 1, selected_target(other))
-        self.assertEqual(app._resume_state.target, target)
-        self.assertIn("identity did not match", app._resume_state.notice)
-        self.assertFalse(backend.events)
+        connect = action_row(frame, "connect")
+        for row in (selected_target(other), {**connect, "target": other.to_json()},
+                    {**connect, "revision": "old"}, {**connect, "action": "invalid"}, None):
+            callback(app, 1, row)
+            self.assertEqual(app._resume_state.target, target)
+            self.assertIn("no longer matches", app._resume_state.notice)
+            self.assertFalse(backend.events)
 
     def test_audio_adjust_repeats_inline_and_mute_keeps_explicit_intent(self):
         app, backend = self.make(Utility.AUDIO)
@@ -639,36 +707,36 @@ class ControlsFrontend(unittest.TestCase):
     def test_confirm_cancel_is_first_and_details_back_preserves_stable_target(self):
         app, backend = self.make(Utility.NETWORK)
         target = TargetRef("connection", "nm:uuid:home-001")
-        callback(app, 1, selected_target(target))
-        callback(app, 16, selected_target(target))
-        callback(app, 16, selected_target(target))
-        self.assertEqual(app._resume_state.action_id, "disconnect")
         frame = callback(app, 1, selected_target(target))
+        frame = callback(app, 16, focused(frame))
+        self.assertEqual(app._resume_state.action_id, "disconnect")
+        frame = callback(app, 1, focused(frame))
         self.assertEqual(app._resume_state.page, Page.CONFIRM)
         choices = row_info(frame)
         self.assertEqual(choices[0]["decision"], "cancel")
         self.assertEqual(app._render_confirmation(app._resume_state, backend.target(target)).selected_index, 0)
-        for invalid in ({"target": None}, {"target": {}}, {"row": "target"}):
+        for invalid in ({"target": None}, {"target": {}}, {"row": "target"},
+                        {"revision": "stale"}, {"action": "other"}):
             callback(app, 1, {**choices[1], **invalid})
             self.assertEqual(app._resume_state.page, Page.CONFIRM)
             self.assertFalse(backend.events)
-        callback(app, 1, choices[0])
+        frame = callback(app, 1, choices[0])
         self.assertEqual(app._resume_state.page, Page.TARGET)
         self.assertFalse(backend.events)
 
         # Home offers Details on the target page; Back returns to the same
         # pinned native identity, then its Back returns to the selected row.
-        callback(app, 16, selected_target(target))
+        frame = callback(app, 17, focused(frame))
         self.assertEqual(app._resume_state.action_id, "details")
-        frame = callback(app, 1, selected_target(target))
+        frame = callback(app, 1, focused(frame))
         self.assertEqual(app._resume_state.page, Page.DETAILS)
         back = next(item for item in row_info(frame) if item.get("row") == "back")
-        callback(app, 1, back)
+        frame = callback(app, 1, back)
         self.assertEqual(app._resume_state.page, Page.TARGET)
         self.assertEqual(app._resume_state.target, target)
-        callback(app, 16, selected_target(target))
+        frame = callback(app, 17, focused(frame))
         self.assertEqual(app._resume_state.action_id, "back")
-        frame = callback(app, 1, selected_target(target))
+        frame = callback(app, 1, focused(frame))
         self.assertEqual(app._resume_state.page, Page.LIST)
         self.assertEqual(app._resume_state.return_target, target)
         self.assertIn("Home", frame)
@@ -678,11 +746,10 @@ class ControlsFrontend(unittest.TestCase):
         sentinel = bytearray(b"fakesecretneverpersist9xq")
         app, backend = self.make(Utility.NETWORK, prompt_secret=lambda _prompt: sentinel)
         target = TargetRef("access-point", "nm:ap:studio:wlan1:02")
-        callback(app, 1, selected_target(target))
-        callback(app, 16, selected_target(target))
-        callback(app, 16, selected_target(target))
-        self.assertEqual(app._resume_state.action_id, "connect")
         frame = callback(app, 1, selected_target(target))
+        frame = callback(app, 16, focused(frame))
+        self.assertEqual(app._resume_state.action_id, "connect")
+        frame = callback(app, 1, focused(frame))
         self.assertEqual(app._resume_state.page, Page.CONNECT_CHOICE)
         choices = row_info(frame)
         self.assertEqual(choices[0]["persistence"], "cancel")
@@ -704,10 +771,8 @@ class ControlsFrontend(unittest.TestCase):
         app, backend = self.make(Utility.NETWORK, prompt_secret=lambda _prompt: None)
         target = TargetRef("access-point", "nm:ap:studio:wlan0:01")
         selected = selected_target(target)
-        callback(app, 1, selected)
-        while app._resume_state.action_id != "connect":
-            callback(app, 16, selected)
         frame = callback(app, 1, selected)
+        frame = callback(app, 1, action_row(frame, "connect"))
         self.assertNotEqual(app._resume_state.page, Page.CONNECT_CHOICE)
         self.assertNotIn("remember or once", frame)
         execute = next(event for event in backend.events if event.get("event") == "execute")

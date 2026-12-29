@@ -153,6 +153,10 @@
       "module": "desktop"
     },
     {
+      "path": "components/desktop/lib/niri_plus_controls/action_menu.py",
+      "module": "desktop"
+    },
+    {
       "path": "components/desktop/lib/niri_plus_controls/app.py",
       "module": "desktop"
     },
@@ -360,6 +364,10 @@
     {
       "path": "examples/desktop/lib/niri_plus_controls/__init__.py",
       "component": "components/desktop/lib/niri_plus_controls/__init__.py"
+    },
+    {
+      "path": "examples/desktop/lib/niri_plus_controls/action_menu.py",
+      "component": "components/desktop/lib/niri_plus_controls/action_menu.py"
     },
     {
       "path": "examples/desktop/lib/niri_plus_controls/app.py",

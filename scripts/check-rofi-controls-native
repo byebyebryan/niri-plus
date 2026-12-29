@@ -574,8 +574,11 @@ def native_network_duplicate_and_connect(xtest, env, temp, theme, appearance):
         raise RuntimeError("highlight or Open caused a native operation")
     if entry["state"]["target"]["stable_id"] != "nm:ap:studio:wlan0:01":
         raise RuntimeError("pointer selected the wrong duplicate row")
-    # Return through the target's fixed Back action and prove the filter survived.
-    press_and_wait(xtest, trace, "Tab", lambda item: item["state"]["action_id"] == "back", process=process, stderr=stderr)
+    # Move to Connect with an arrow. Tab must use that highlighted row.
+    xtest.tap("Down")
+    moved = press_and_wait(xtest, trace, "Tab", lambda item: item["state"]["action_id"] == "back", process=process, stderr=stderr)
+    if moved["selected"].get("action") != "connect" or moved["backend_events"]:
+        raise RuntimeError("Tab did not start at the arrow-selected action")
     press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "list", process=process, stderr=stderr)
     returned_png, returned_ocr = screenshot(env, temp, "network-back-filter")
     returned_geometry = xtest.window_geometry()
@@ -597,8 +600,7 @@ def native_network_duplicate_and_connect(xtest, env, temp, theme, appearance):
         entry = wait_callback(trace, after=before_click, predicate=lambda item: item["state"]["page"] == "target", process=process, stderr_path=stderr)
     if entry["state"]["target"]["stable_id"] != "nm:ap:studio:wlan1:02":
         raise RuntimeError("pointer selection did not pin the second duplicate SSID")
-    # Target strip order is Connect, Details, Back. Details is initially active.
-    press_and_wait(xtest, trace, "Tab", lambda item: item["state"]["action_id"] == "back", process=process, stderr=stderr)
+    # The full menu is Details, Connect, Back. Tab is an optional shortcut.
     press_and_wait(xtest, trace, "Tab", lambda item: item["state"]["action_id"] == "connect", process=process, stderr=stderr)
     choice = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "connect-choice", process=process, stderr=stderr)
     choices = parse_frame_rows(choice["frame"])
@@ -706,8 +708,7 @@ def native_network_confirmation_and_password_escape(xtest, env, temp, theme, app
     time.sleep(0.15)
     xtest.tap("Return")
     wait_callback(trace, predicate=lambda item: item["state"]["page"] == "target", process=process, stderr_path=stderr)
-    xtest.tap("Tab")
-    xtest.tap("Tab")
+    xtest.tap("Down")
     xtest.tap("Return")
     confirm = wait_callback(trace, predicate=lambda item: item["state"]["page"] == "confirm", process=process, stderr_path=stderr)
     choices = parse_frame_rows(confirm["frame"])
@@ -736,7 +737,6 @@ def native_network_confirmation_and_password_escape(xtest, env, temp, theme, app
     time.sleep(0.15)
     xtest.tap("Return")
     wait_callback(trace, predicate=lambda item: item["state"]["page"] == "target" and item["state"]["target"]["stable_id"] == "nm:ap:studio:wlan1:02", process=process, stderr_path=stderr)
-    xtest.tap("Tab")
     xtest.tap("Tab")
     xtest.tap("Return")
     wait_callback(trace, predicate=lambda item: item["state"]["page"] == "connect-choice", process=process, stderr_path=stderr)

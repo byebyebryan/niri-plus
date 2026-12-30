@@ -683,7 +683,11 @@ class ControlsApp:
                 if not options or options[0].action_id == "back":
                     return self._render(replace(state, action_id="details", notice="Audio adjustments unavailable.")).render()
                 return self._render(self._choose(adjust, options[0]), selected=selected).render()
-            action = self._fresh_action(state)
+            # The backend computes relative steps from freshly read channels
+            # immediately before writing. Avoid reading the same device twice.
+            relative = (self.utility == Utility.AUDIO and state.page == Page.ADJUST
+                        and state.action_id in {"volume-up", "volume-down"})
+            action = shown if relative and shown else self._fresh_action(state)
             if action is None:
                 return self._render(replace(state, action_id="details" if shown else state.action_id,
                                             notice="The selected operation changed or is unavailable. Review the refreshed action labels.")).render()
@@ -697,7 +701,6 @@ class ControlsApp:
                 return self._render(replace(state, notice="Pinned target is no longer available.")).render()
             # Relative audio steps deliberately use the most recent volume.
             # Absolute mute, routing and profile choices retain the shown state.
-            relative = state.page == Page.ADJUST and action.action_id in {"volume-up", "volume-down"}
             if shown and (action != shown or not selected
                           or (not relative and target.revision != selected[1].get("revision"))):
                 return self._render(replace(state, action_id="back" if state.page == Page.ADJUST else "details",
@@ -865,9 +868,13 @@ class ControlsApp:
         if action_id == "pair-device" and result.kind == ResultKind.COMPLETE and result.target:
             # BlueZ may resolve a random address to a new identity after pairing.
             state = replace(state, target=result.target.ref, return_target=result.target.ref)
-        if state.target:
+        if result.target and result.target.ref == state.target and result.actions is not None:
+            self._actions[state.target] = result.actions
+        elif state.target:
             self._target(state.target, fresh=True)
         page = self._operation_return_page(state)
+        if page == Page.ADJUST and result.kind != ResultKind.COMPLETE:
+            action_id = "back"
         if (page == Page.TARGET
                 and (result.kind != ResultKind.COMPLETE or action_id not in {"brightness-up", "brightness-down"})):
             # Repeating Enter after an operation must not reverse it or retry it.
@@ -1195,6 +1202,8 @@ class ControlsApp:
             return f"Forget {name}"
         if action == "connect" and target:
             return f"Switch to {target.title}"
+        if action == "set-default" and target:
+            return f"Set default {state.pending_parameters['direction']} to {target.title}"
         if action in {"disconnect", "set-device-connection"} and target:
             adapter = target.state.get("adapter", target.state.get("interface", "adapter unknown"))
             name = target.title.removesuffix(f" · {adapter}")

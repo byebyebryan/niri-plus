@@ -54,6 +54,23 @@ def _channels(record):
     return tuple(values)
 
 
+def default_action(direction: str) -> ActionSpec:
+    # Clients can appear between inspection and submission. Always review the
+    # possible effect, including when recording activity cannot be observed.
+    impact = ("Active recordings and calls may switch to this input."
+              if direction == "input" else "Active playback and calls may switch to this output.")
+    return ActionSpec("set-default", "Set default", ActionKind.CONFIRM, {"direction": direction},
+                      confirmation=impact, description=impact)
+
+
+def _volume_matches(before, requested, observed):
+    # Allow up to half a percentage point of native channel quantization. A
+    # clamped step may legitimately be unchanged, but a dropped write may not.
+    return (len(observed) == len(requested)
+            and (before == requested or observed != before)
+            and all(abs(a - b) <= NORMAL_VOLUME // 200 for a, b in zip(requested, observed)))
+
+
 def _playback(epoch, records, outputs):
     # Keep media titles, file names and browser URLs out of menu metadata.
     for record in records[:128]:
@@ -179,19 +196,24 @@ class AudioBackend:
             raise AudioError("Audio server identity is unavailable")
         return _digest([info.get("server_string"), info["server_name"], str(info["cookie"])])
 
-    def _observe(self) -> InventorySnapshot:
-        info = self._call("info", read_json=True)
-        epoch = self._epoch(info)
-        sinks = self._call("list", "sinks", read_json=True)
-        sources = self._call("list", "sources", read_json=True)
-        extras = {}
-        for kind in ("sink-inputs", "cards"):
+    def _read_nodes(self, focus: str | None = None) -> None:
+        # A pinned adjustment needs its own device family and server epoch.
+        # Only playback depends on a second family (its output destinations).
+        epoch = self._epoch(self._call("info", read_json=True))
+        sinks = self._call("list", "sinks", read_json=True) if focus in (None, "audio-output", "audio-stream") else []
+        sources = self._call("list", "sources", read_json=True) if focus in (None, "audio-input") else []
+        extras = {"sink-inputs": [], "cards": []}
+        for kind, family in (("sink-inputs", "audio-stream"), ("cards", "audio-card")):
+            if focus not in (None, family):
+                continue
             try:
                 rows = self._call("list", kind, read_json=True)
                 extras[kind] = rows if isinstance(rows, list) else []
             except AudioError:
-                extras[kind] = []
-        if epoch != self._epoch(self._call("info", read_json=True)):
+                if focus:
+                    raise
+        info = self._call("info", read_json=True)
+        if epoch != self._epoch(info):
             raise AudioError("Audio server changed during refresh; retry against the new server")
         nodes: dict[TargetRef, _Node] = {}
         for direction, records, default_key in (
@@ -237,7 +259,7 @@ class AudioBackend:
                     DetailFact("Port availability", str(port.get("availability") or "Unknown")),
                 )
                 state = {"direction": direction, "volume_percent": volume, "muted": muted, "is_default": is_default}
-                revision = _digest([ref.to_json(), values, muted, is_default, unavailable])
+                revision = _digest([ref.to_json(), title, active_port, values, muted, info.get(default_key), unavailable])
                 target = TargetSnapshot(
                     ref, title[:4096], summary, availability, revision,
                     status="Unavailable" if unavailable else role,
@@ -250,15 +272,18 @@ class AudioBackend:
             for node in group:
                 nodes[node.target.ref] = node
         self._nodes = nodes
+
+    def _observe(self) -> InventorySnapshot:
+        self._read_nodes()
         order = {"output": 0, "input": 1, "playback": 2, "profile": 3}
-        ordered = sorted(nodes.values(), key=lambda n: (order[n.direction], not n.target.active,
-                                                        n.target.title.casefold(), n.name))
+        ordered = sorted(self._nodes.values(), key=lambda n: (order[n.direction], not n.target.active,
+                                                              n.target.title.casefold(), n.name))
         default_output = next((n.target.title for n in ordered if n.direction == "output" and n.target.active), "Unknown")
         default_input = next((n.target.title for n in ordered if n.direction == "input" and n.target.active), "Unknown")
         return InventorySnapshot(
             Utility.AUDIO, _digest([n.target.revision for n in ordered]),
             datetime.now(timezone.utc).isoformat(), tuple(n.target for n in ordered),
-            notice=f"Default output: {default_output[:88]} · input: {default_input[:88]}. Defaults do not move existing streams.",
+            notice=f"Default output: {default_output[:88]} · input: {default_input[:88]}. Active audio may follow a new default.",
         )
 
     def snapshot(self, utility: Utility = Utility.AUDIO) -> InventorySnapshot:
@@ -271,7 +296,7 @@ class AudioBackend:
             return InventorySnapshot(Utility.AUDIO, "unavailable", datetime.now(timezone.utc).isoformat(), (), str(error))
 
     def _node(self, ref: TargetRef) -> _Node:
-        self._observe()
+        self._read_nodes(ref.kind)
         if ref not in self._nodes:
             raise AudioError("Audio device or server changed; refresh and select the current device")
         return self._nodes[ref]
@@ -296,20 +321,24 @@ class AudioBackend:
             node = self._node(ref)
         except (AudioError, ValueError):
             return None, ()
+        return node.target, self._actions(node)
+
+    @staticmethod
+    def _actions(node: _Node) -> tuple[ActionSpec, ...]:
         if node.target.availability == Availability.UNAVAILABLE:
-            return node.target, ()
+            return ()
         if node.direction == "profile":
-            return node.target, node.choices
+            return node.choices
         actions = list(node.choices)
         if node.direction in ("output", "input") and not node.target.active:
-            actions.append(ActionSpec("set-default", "Set default", ActionKind.OPERATION, {"direction": node.direction}))
+            actions.append(default_action(node.direction))
         for action_id, label in (("volume-up", "Volume +5%"), ("volume-down", "Volume −5%")):
             actions.append(ActionSpec(action_id, label, ActionKind.OPERATION, {"direction": node.direction},
                                       enabled=bool(node.values), disabled_reason="Volume is unknown" if not node.values else ""))
         if node.muted is not None:
             actions.append(ActionSpec("mute", "Unmute" if node.muted else "Mute", ActionKind.OPERATION,
                                       {"direction": node.direction, "desired_muted": not node.muted}))
-        return node.target, tuple(actions)
+        return tuple(actions)
 
     def execute(self, request: OperationRequest) -> OperationResult:
         signature = _digest([request.invocation_id, request.target.to_json(), request.action_id, request.expected_revision, dict(request.parameters)])
@@ -336,6 +365,9 @@ class AudioBackend:
             elif not command_part:
                 raise AudioError("The selected headset profile is unavailable.")
             elif request.action_id == "set-default" and node.direction in ("output", "input"):
+                if (node.target.active or node.target.revision != request.expected_revision
+                        or request.parameters != {"direction": node.direction}):
+                    raise AudioError("The default or device changed. Review the current routing.")
                 self._call("set-default-" + command_part, node.name)
             elif request.action_id in {"volume-up", "volume-down"}:
                 if not node.values:
@@ -356,12 +388,22 @@ class AudioBackend:
                 self._call("set-" + command_part + "-mute", node.name, "1" if desired_muted else "0")
             else:
                 raise AudioError("Unsupported audio action")
-            observed = self._node(request.target).target
+            updated = self._node(request.target)
+            observed = updated.target
             if choice:
                 key = "output" if node.direction == "playback" else "profile"
-                if observed.state.get(key) != choice.parameters[key]:
-                    raise AudioError("Could not verify the audio change. Refresh before retrying.")
-            result = OperationResult(ResultKind.COMPLETE, observed.summary, target=observed)
+                verified = observed.state.get(key) == choice.parameters[key]
+            elif request.action_id == "set-default":
+                verified = observed.active
+            elif request.action_id == "mute":
+                verified = updated.muted is desired_muted
+            else:
+                verified = _volume_matches(node.values, values, updated.values)
+            result = OperationResult(
+                ResultKind.COMPLETE if verified else ResultKind.ERROR,
+                observed.summary if verified else "Could not verify the audio change. Refresh before retrying.",
+                target=observed, actions=self._actions(updated),
+            )
         except (AudioError, ValueError) as error:
             result = OperationResult(ResultKind.ERROR, str(error))
         self._results[request.request_id] = (signature, result)

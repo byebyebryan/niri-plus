@@ -8,7 +8,8 @@ import uuid
 LIB = Path(__file__).resolve().parents[1] / "components/desktop/lib"
 sys.path.insert(0, str(LIB))
 from niri_plus_controls.audio import AudioBackend, NORMAL_VOLUME
-from niri_plus_controls.model import OperationRequest, ResultKind
+from niri_plus_controls.model import OperationRequest, ResultKind, Utility
+from test_rofi_controls import action_row, callback, focused, initial_app, row_info, selected_target
 
 
 def device(name, index, percent=45, *, muted=False, available=True):
@@ -32,18 +33,24 @@ class PrivatePactl:
         self.streams = []
         self.cards = []
         self.mutations = []
+        self.commands = []
+        self.ignore_writes = False
         self.fail = False
 
     def __call__(self, command, **kwargs):
         assert kwargs["stdin"] == subprocess.DEVNULL
         assert kwargs["timeout"] == 4
         operation, *args = command[2:]
+        self.commands.append(command[2:])
         if self.fail:
             return subprocess.CompletedProcess(command, 1, "", "fixture unavailable")
         if operation == "info":
             data = self.info
         elif operation == "list":
             data = {"sinks": self.sinks, "sources": self.sources, "sink-inputs": self.streams, "cards": self.cards}[args[0]]
+        elif self.ignore_writes:
+            self.mutations.append(command[2:])
+            data = None
         elif operation in {"move-sink-input", "set-card-profile"}:
             self.mutations.append(command[2:])
             if operation == "move-sink-input":
@@ -110,13 +117,115 @@ class AudioContracts(unittest.TestCase):
         result = self.backend.execute(self.request(target, "volume-up"))
         self.assertEqual(result.target.state["volume_percent"], 80)
 
-    def test_default_changes_only_one_direction_and_does_not_move_streams(self):
+    def test_default_only_requests_one_direction_leaving_stream_policy_to_server(self):
         target = self.target("headphones")
         result = self.backend.execute(self.request(target, "set-default", direction="output"))
         self.assertTrue(result.target.state["is_default"])
         self.assertEqual(self.peer.info["default_source_name"], "microphone")
         self.assertEqual(self.peer.mutations, [["set-default-sink", "headphones"]])
         self.assertFalse(self.target("speakers").state["is_default"])
+
+    def open_device(self, name):
+        directory, app, _ = initial_app(Utility.AUDIO, self.backend)
+        self.addCleanup(directory.cleanup)
+        ref = next(t.ref for t in app._inventory.targets if t.title == name)
+        return app, callback(app, 1, selected_target(ref))
+
+    def test_default_requires_fresh_review_even_without_visible_streams(self):
+        self.peer.sources.append(device("headset mic", 7))
+        for name, direction, impact, command in (
+            ("headset mic", "input", "recordings", "set-default-source"),
+            ("headphones", "output", "playback", "set-default-sink"),
+        ):
+            with self.subTest(direction=direction):
+                self.peer.mutations.clear()
+                app, menu = self.open_device(name)
+                self.assertIn("Active audio may follow", app._inventory.notice)
+                self.assertIn(impact, menu)
+                item = action_row(menu, "set-default")
+                review = callback(app, 1, item)
+                self.assertEqual(focused(review)["decision"], "cancel")
+                self.assertIn(f"Set default {direction} to {name}", review)
+                self.assertIn(impact, review)
+                old = row_info(review)[1]
+                menu = callback(app, 1, focused(review))
+                review = callback(app, 1, action_row(menu, "set-default"))
+                self.assertEqual(focused(callback(app, 1, old))["decision"], "cancel")
+                self.assertFalse(self.peer.mutations)
+                done = callback(app, 1, row_info(review)[1])
+                self.assertEqual(self.peer.mutations, [[command, name]])
+                self.assertEqual(focused(done)["action"], "details")
+                self.assertNotIn("set-default", [r["action"] for r in row_info(done)])
+
+    def test_changed_default_or_port_expires_routing_review(self):
+        app, menu = self.open_device("headphones")
+        review = callback(app, 1, action_row(menu, "set-default"))
+        self.peer.info["default_sink_name"] = "hdmi"
+        self.assertIn("State changed", callback(app, 1, row_info(review)[1]))
+        request = self.request(self.target("headphones"), "set-default", direction="output")
+        self.peer.sinks[1]["active_port"] = "other port"
+        self.assertEqual(self.backend.execute(request).kind, ResultKind.ERROR)
+        self.assertFalse(self.peer.mutations)
+
+    def test_acknowledgement_alone_never_establishes_mute_volume_or_default(self):
+        self.peer.ignore_writes = True
+        self.peer.sources[0]["mute"] = False
+        for name, action in (("microphone", "mute"), ("headphones", "volume-up"), ("headphones", "set-default")):
+            with self.subTest(action=action):
+                self.peer.mutations.clear()
+                app, menu = self.open_device(name)
+                if action == "set-default":
+                    review = callback(app, 1, action_row(menu, action))
+                    self.assertFalse(self.peer.mutations)
+                    result = callback(app, 1, row_info(review)[1])
+                else:
+                    adjust = callback(app, 1, action_row(menu, "adjust"))
+                    result = callback(app, 1, action_row(adjust, action))
+                self.assertIn("Could not verify", result)
+                self.assertEqual(focused(result)["action"], "details" if action == "set-default" else "back")
+                if action == "mute":
+                    self.assertIn("Unmuted", result)
+                callback(app, 1, focused(result))
+                self.assertEqual(len(self.peer.mutations), 1)
+
+    def test_adjust_reads_only_the_pinned_family_before_and_after_the_write(self):
+        for name, family in (("speakers", "sinks"), ("microphone", "sources")):
+            app, menu = self.open_device(name)
+            adjust = callback(app, 1, action_row(menu, "adjust"))
+            for action in ("volume-up", "volume-down"):
+                self.peer.commands.clear()
+                adjust = callback(app, 1, action_row(adjust, action))
+                reads = [["info"], ["list", family], ["info"]]
+                self.assertEqual(self.peer.commands, reads + [self.peer.mutations[-1]] + reads)
+                self.assertEqual(focused(adjust)["action"], action)
+                self.assertEqual(app._targets[app._resume_state.target].state["muted"], name == "microphone")
+        self.peer.mutations.clear()
+        self.peer.sources[0]["properties"]["object.serial"] = "new"
+        result = callback(app, 1, focused(adjust))
+        self.assertFalse(self.peer.mutations)
+        self.assertNotIn("volume-up", [entry.get("action") for entry in row_info(result)])
+
+    def test_volume_readback_allows_rounding_but_checks_every_channel_and_the_limit(self):
+        original = self.peer
+        offset = 2
+
+        def rounded(command, **kwargs):
+            answer = original(command, **kwargs)
+            if command[2] == "set-sink-volume":
+                original.sinks[0]["volume"]["front-right"]["value"] -= offset
+            return answer
+
+        self.backend = AudioBackend(runner=rounded, pactl="fixture-pactl")
+        target = self.target("speakers")
+        self.assertEqual(self.backend.execute(self.request(target, "volume-up")).kind, ResultKind.COMPLETE)
+        offset = NORMAL_VOLUME // 20
+        self.assertEqual(self.backend.execute(self.request(target, "volume-up")).kind, ResultKind.ERROR)
+        self.peer.ignore_writes = True
+        self.backend = AudioBackend(runner=self.peer, pactl="fixture-pactl")
+        for level, expected in ((NORMAL_VOLUME - 2, ResultKind.ERROR), (NORMAL_VOLUME, ResultKind.COMPLETE)):
+            for channel in self.peer.sinks[0]["volume"].values():
+                channel["value"] = level
+            self.assertEqual(self.backend.execute(self.request(target, "volume-up")).kind, expected)
 
     def test_mute_uses_explicit_intent_instead_of_inverting_external_state(self):
         target = self.target("microphone")
@@ -219,6 +328,17 @@ class PlaybackContracts(unittest.TestCase):
         self.assertFalse(self.peer.streams[1]["mute"])
         self.assertEqual([m[0] for m in self.peer.mutations], ["set-sink-input-mute", "set-sink-input-volume"])
 
+    def test_dropped_playback_changes_and_profile_change_fail_readback(self):
+        self.peer.ignore_writes = True
+        for family, action in (("audio-stream", "mute"), ("audio-stream", "volume-up"),
+                               ("audio-stream", "move-"), ("audio-card", "card-profile-")):
+            request = self.choose(self.target(family), action)
+            result = self.backend.execute(request)
+            self.assertEqual(result.kind, ResultKind.ERROR)
+            self.assertIn("Could not verify", result.message)
+            self.assertEqual(result, self.backend.execute(request))
+        self.assertEqual(len(self.peer.mutations), 4)
+
     def test_stale_source_destination_or_session_refuses_move(self):
         for what in ("stream", "output", "route", "cookie", "closed", "params"):
             with self.subTest(what=what):
@@ -241,8 +361,6 @@ class PlaybackContracts(unittest.TestCase):
                 self.assertFalse(self.peer.mutations)
 
     def test_relative_volume_and_mute_only_leaf_use_observed_capabilities(self):
-        from niri_plus_controls.model import Utility
-        from test_rofi_controls import initial_app, callback, selected_target, action_row, row_info, focused
         directory, app, _ = initial_app(Utility.AUDIO, self.backend)
         self.addCleanup(directory.cleanup)
         target = self.target("audio-stream")
@@ -269,8 +387,6 @@ class PlaybackContracts(unittest.TestCase):
         self.assertFalse(self.backend.actions(result.target.ref))
 
     def test_bluetooth_card_only_reports_supported_changes_and_needs_confirmation(self):
-        from niri_plus_controls.model import Utility
-        from test_rofi_controls import initial_app, callback, selected_target, action_row, row_info, focused
         target = self.target("audio-card")
         action, = self.backend.actions(target.ref)
         self.assertEqual(action.label, "Hands-free")

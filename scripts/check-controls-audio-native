@@ -27,7 +27,7 @@ def main():
     sys.path.insert(0, str(args.lib_dir.resolve()))
     from niri_plus_controls.audio import AudioBackend
     from niri_plus_controls.system import Status
-    from niri_plus_controls.model import OperationRequest, ResultKind, Utility
+    from niri_plus_controls.model import ActionKind, OperationRequest, ResultKind, Utility
 
     for binary in ("pipewire", "pipewire-pulse", "pactl", "pacat", "wireplumber"):
         if not shutil.which(binary):
@@ -132,6 +132,10 @@ context.modules = [
 
             def execute(target, action_id):
                 action = next(a for a in backend.actions(target.ref) if a.action_id == action_id)
+                if action_id == "set-default":
+                    impact = "recordings" if target.state["direction"] == "input" else "playback"
+                    assert_check("Default review warns about live " + impact,
+                                 action.kind == ActionKind.CONFIRM and impact in action.confirmation)
                 result = backend.execute(OperationRequest("audio-private-native", uuid.uuid4().hex, target.ref,
                                                           action_id, target.revision, action.parameters))
                 assert_check("Native " + action_id + " completed", result.kind == ResultKind.COMPLETE)
@@ -157,11 +161,50 @@ context.modules = [
             execute(mic, "mute")
             execute(mic, "volume-down")
             assert_check("Input volume does not unmute", backend.target(mic.ref).state["muted"] is True)
+            # Open both kinds of client *before* switching. Even a client that
+            # named the previous default may follow it under WirePlumber.
+            # The server owns that policy. Only the warning and the command
+            # issued by the picker are invariant across installations.
+            assert_check("Only private virtual sources can be recorded", all(
+                s["name"] in {"controls_input_a", "controls_input_b", "controls_output_a.monitor",
+                              "controls_output_b.monitor"} for s in pactl("list", "sources")))
+            clients = []
+            for mode, path, device in (("--playback", "/dev/zero", "controls_output_a"),
+                                       ("--record", "/dev/null", "controls_input_a")):
+                for selection in ([], ["--device=" + device]):
+                    proc = subprocess.Popen(["pacat", mode, *selection, "--raw", path], env=env,
+                                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL)
+                    processes.append(proc)
+                    clients.append(proc)
+
+            def routes():
+                return {kind: {row["index"]: row[route] for row in pactl("list", kind)}
+                        for kind, route in (("sink-inputs", "sink"), ("source-outputs", "source"))}
+
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                live = routes()
+                if all(len(group) == 2 for group in live.values()):
+                    break
+                time.sleep(0.05)
+            assert_check("Two recording and two playback streams predate default changes",
+                         all(len(group) == 2 for group in live.values()))
             other_input = find("controls_input_b", "input")
-            execute(other_input, "set-default")
-            assert_check("Changing input default preserves output default", find("controls_output_a", "output").active)
-            execute(find("controls_output_b", "output"), "set-default")
+            with patch.object(backend, "_call", wraps=backend._call) as log:
+                execute(other_input, "set-default")
+                assert_check("Changing input default preserves output default", find("controls_output_a", "output").active)
+                execute(find("controls_output_b", "output"), "set-default")
+            assert_check("The picker only requested default changes",
+                         [call.args[0] for call in log.call_args_list if call.args[0] not in ("info", "list")]
+                         == ["set-default-source", "set-default-sink"])
             assert_check("Changing output default preserves input default", find("controls_input_b", "input").active)
+            observed = routes()
+            assert_check("The same live clients remained open across both changes",
+                         all(observed[key].keys() == live[key].keys() for key in live))
+            for client in clients:
+                client.terminate()
+                client.wait(timeout=3)
             pactl("set-sink-volume", "controls_output_a", "150%")
             execute(output, "volume-down")
             assert_check("Existing amplified volume steps down gradually", backend.target(output.ref).state["volume_percent"] == 145)
@@ -223,6 +266,8 @@ context.modules = [
         evidence = {
             "scope": "Real PipeWire/Pulse virtual devices on private sockets; no physical audio acceptance",
             "checks": checks, "check_count": len(checks),
+            "server_rerouted_streams": {key: sum(live[key][i] != value for i, value in group.items())
+                                        for key, group in observed.items()},
             "library": str(args.lib_dir.resolve()),
             "audio_sha256": hashlib.sha256((args.lib_dir / "niri_plus_controls/audio.py").read_bytes()).hexdigest(),
             "cleanup": "All owned service processes stopped; temporary socket tree removed on exit",

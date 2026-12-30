@@ -8,6 +8,7 @@ import io
 import uuid
 from typing import BinaryIO, Sequence
 
+from .audio import default_action
 from .model import (
     ActionKind,
     ActionSpec,
@@ -370,14 +371,7 @@ class FixtureBackend(ControlsBackend):
                                                   ActionKind.OPERATION, {"output": ref.stable_id},
                                                   description="Move only this stream · keep the default output", quick=True))
             elif not record.state.get("is_default"):
-                actions.append(
-                    ActionSpec(
-                        "set-default",
-                        f"Set this {direction} as default",
-                        ActionKind.OPERATION,
-                        parameters={"direction": direction},
-                    )
-                )
+                actions.append(default_action(direction))
             if type(record.state.get("volume_percent")) is int:
                 actions.extend(
                     (

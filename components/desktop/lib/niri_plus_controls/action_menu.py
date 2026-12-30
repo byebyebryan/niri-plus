@@ -44,7 +44,6 @@ def _description(action: ActionSpec, target: TargetSnapshot | None, parent: str)
         "details": {"Bluetooth": "View address, adapter and status", "Network": "View connection information",
                     "Saved networks": "View connection information"}.get(parent, "View current settings and status"),
         "disconnect": "End this connection",
-        "set-default": "Choose this device for new streams",
         "volume-up": "Press Enter again to repeat · up to 100%",
         "volume-down": "Press Enter again to repeat",
         "mute": "Keep the current volume level",

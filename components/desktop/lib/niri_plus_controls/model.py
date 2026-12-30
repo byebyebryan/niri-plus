@@ -271,6 +271,8 @@ class OperationResult:
     display_prompt: str = ""
     # True only after NetworkManager supplies an exact active connection.
     can_cancel_connection: bool = False
+    # When supplied, these actions and target share the post-write observation.
+    actions: tuple[ActionSpec, ...] | None = None
 
     def __post_init__(self) -> None:
         if self.message:

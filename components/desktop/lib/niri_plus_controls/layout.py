@@ -18,6 +18,10 @@ import time
 TRIAL_SECONDS = 15
 SCALES = (1, 1.25, 1.5, 1.75, 2)
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}")
+TRANSFORMS = {
+    "Normal": "normal", "_90": "90", "_180": "180", "_270": "270",
+    "Flipped": "flipped", "Flipped90": "flipped-90", "Flipped180": "flipped-180", "Flipped270": "flipped-270",
+}
 
 
 class LayoutError(RuntimeError):
@@ -84,7 +88,11 @@ def _profiles():
         status = _command("kanshictl", "status")
         current = status.removeprefix("Current profile: ")
         if current in names:
-            return dict(current=current, names=names, config=hashlib.sha256(data).hexdigest(), socket=socket)
+            # Scale/position-only profiles also work on fixed custom modes
+            # (for example nested Niri), where a mode command is unavailable.
+            changes_mode = bool(re.search(rb"\b(?:mode|modeline|enable|disable)\b", data))
+            return dict(current=current, names=names, config=hashlib.sha256(data).hexdigest(),
+                        socket=socket, changes_mode=changes_mode)
     except (OSError, UnicodeError, LayoutError):
         pass
     return None
@@ -119,10 +127,14 @@ class Layout:
                     continue
                 if type(index) is not int or index < 0:
                     raise ValueError
-                scale = row["logical"]["scale"]
+                logical = row["logical"]
+                scale = logical["scale"]
                 if type(scale) not in (int, float) or not math.isfinite(scale) or not 0.1 <= scale <= 10:
                     raise ValueError
-                self.active[name] = dict(mode=_mode(row["modes"][index]), scale=str(scale))
+                xy = (logical.get("x"), logical.get("y"))
+                position = xy if all(type(v) is int and -(2**31) <= v < 2**31 for v in xy) else None
+                self.active[name] = dict(mode=_mode(row["modes"][index]), scale=str(scale),
+                                         transform=TRANSFORMS.get(logical.get("transform")), position=position)
         except (ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
             raise LayoutError("Could not read the current display layout.") from error
         self.topology = _key([socket, topology])
@@ -148,7 +160,7 @@ class Layout:
 
     def options(self, kind, name):
         if kind == "profile":
-            return self.profiles["names"] if self.profiles and self.active else ()
+            return self.profiles["names"] if self.profiles and self.can_restore_profile() else ()
         if name not in self.active:
             return ()
         if kind == "scale":
@@ -161,10 +173,22 @@ class Layout:
                 return ()
         return ()
 
+    def can_restore_profile(self):
+        # Replaying the profile alone discards per-output overrides. Keep
+        # ordinary scale and brightness available if a profile is unsafe.
+        return bool(self.profiles and self.active) and all(
+            values["position"] is not None and values["transform"] is not None
+            and (not self.profiles.get("changes_mode", True) or values["mode"] in self.options("mode", name))
+            for name, values in self.active.items()
+        )
+
 
 def _set(kind, name, value):
     if kind == "profile":
         _command("kanshictl", "switch", value)
+    elif kind == "position":
+        # Negative coordinates are positional arguments, not CLI options.
+        _command("niri", "msg", "output", name, "position", "set", "--", *map(str, value))
     else:
         _command("niri", "msg", "output", name, kind, value)
 
@@ -206,10 +230,11 @@ def _restore_adjustments(before, restored):
     """Switching a profile can also reset previously kept per-output changes."""
     if restored.active.keys() != before.active.keys() or restored.profiles != before.profiles:
         raise LayoutError("The earlier display profile could not be fully restored. Check Displays.")
-    for kind in ("mode", "scale"):
+    # Finish changes that affect logical dimensions before placing outputs.
+    for kind in ("mode", "transform", "scale", "position"):
         for output in before.active:
             value = before.value(kind, output)
-            if _matches(kind, restored.value(kind, output), value):
+            if restored.value(kind, output) == value:
                 continue
             if kind == "mode" and value not in restored.options(kind, output):
                 raise LayoutError("The previous mode is no longer available. Check Displays.")

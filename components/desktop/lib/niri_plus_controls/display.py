@@ -189,10 +189,13 @@ class DisplayBackend(SimpleBackend):
             ref = TargetRef("display-profile", "kanshi")
             current = layout.profiles["current"]
             actions = tuple(_options(layout, "profile", ""))
+            safe = layout.can_restore_profile()
+            reason = "Kanshi checks the connected outputs" if safe else "Cannot safely restore the current layout"
             rows.append((TargetSnapshot(
-                ref, "Profiles", current, Availability.AVAILABLE, layout.revision, "Kanshi",
-                filter_terms=("arrangement", "dock", *layout.profiles["names"][:30]),
-                facts=(DetailFact("Current profile", current), DetailFact("Switching", "Kanshi checks the connected outputs")),
+                ref, "Profiles", current if safe else reason,
+                Availability.AVAILABLE if safe else Availability.UNAVAILABLE, layout.revision, "Kanshi",
+                filter_terms=("arrangement", "dock", "layout", *layout.profiles["names"][:29]),
+                facts=(DetailFact("Current profile", current), DetailFact("Switching", reason)),
             ), actions))
         for name, item in layout.outputs.items():
             ref = TargetRef("display", digest(layout.topology, name))

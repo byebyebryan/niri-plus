@@ -681,6 +681,8 @@ class FixtureDisplay:
         self.clock = time.monotonic
         self.brightness = 45
         self.scale = 1.25
+        self.position = (0, 0)
+        self.transform = "Normal"
         self.mode = 0
         self.profile = "Desk"
         self.serial = "fixture-monitor"
@@ -702,7 +704,8 @@ class FixtureDisplay:
         from .layout import Layout
         return Layout("fixture", {"eDP-1": {
             "name": "eDP-1", "model": "Built-in display", "serial": self.serial,
-            "logical": {"scale": self.scale}, "current_mode": self.mode,
+            "logical": {"scale": self.scale, "x": self.position[0], "y": self.position[1],
+                        "transform": self.transform}, "current_mode": self.mode,
             "modes": [{"width": 1920, "height": 1080, "refresh_rate": 60000},
                       {"width": 1600, "height": 900, "refresh_rate": 60000}],
         }}, {"current": self.profile, "names": ("Desk", "Reading"), "config": "fixture", "socket": "fixture"})

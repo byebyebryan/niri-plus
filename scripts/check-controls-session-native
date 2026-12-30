@@ -179,8 +179,8 @@ def display_checks(stack, env, temp, check):
     from niri_plus_controls.system import Status
     root = Path(env["XDG_CONFIG_HOME"]) / "kanshi"
     root.mkdir()
-    (root / "config").write_text('profile standard {\n output winit scale 1.25\n}\n'
-                                 'profile large {\n output winit scale 1.5\n}\n')
+    (root / "config").write_text('profile standard {\n output winit scale 1.25 position 0,0\n}\n'
+                                 'profile large {\n output winit scale 1.5 position 0,0\n}\n')
     daemon = start(stack, env, NATIVE["need"]("kanshi"))
     NATIVE["wait_for"](lambda: Layout.read().profiles, timeout=5, proc=daemon, message="Private Kanshi profile")
     before = Layout.read()
@@ -199,6 +199,42 @@ def display_checks(stack, env, temp, check):
           profile.finish(False) == "reverted" and Layout.read().revision == adjusted.revision)
     reset = Guard(adjusted.revision, "scale", "winit", "1.25")
     check("Reset the owned scale", reset.finish(True) == "kept" and Layout.read().revision == before.revision)
+
+    def place(x, y):
+        subprocess.run([NATIVE["need"]("niri"), "msg", "output", "winit", "position", "set", "--", str(x), str(y)],
+                       env=env, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=3)
+        NATIVE["wait_for"](lambda: Layout.read().value("position", "winit") == (x, y), timeout=3,
+                           proc=daemon, message="Position of the private output")
+
+    place(-120, 80)
+    offset = Layout.read()
+    for outcome in ("revert", "lost editor", "timeout", "external move"):
+        guard = Guard(offset.revision, "profile", "kanshi", "large")
+        check("Profile overrides the manual position before " + outcome,
+              Layout.read().value("position", "winit") == (0, 0))
+        if outcome == "external move":
+            place(180, 30)
+            try:
+                guard.finish(False)
+            except LayoutError as error:
+                check("Preserved an external move", "externally" in str(error)
+                      and Layout.read().value("position", "winit") == (180, 30))
+            else:
+                raise RuntimeError("An external position change went undetected")
+            break
+        if outcome == "lost editor":
+            guard.process.stdin.close()
+            guard.process.wait(timeout=9)
+            guard.process.stdout.close()
+        else:
+            if outcome == "timeout":
+                guard.process.wait(timeout=25)
+            check("Profile guard reverted after " + outcome, guard.finish(False) == "reverted")
+        check("Restored exact profile and position after " + outcome, Layout.read().revision == offset.revision)
+    check("Reset the private profile after the external move",
+          Guard(Layout.read().revision, "profile", "kanshi", "standard").finish(True) == "kept"
+          and Layout.read().revision == before.revision)
+
     for outcome in ("revert", "lost editor", "timeout"):
         guard = Guard(before.revision, "scale", "winit", "1.5")
         check("Temporary scale applied before " + outcome, Layout.read().active["winit"]["scale"] == "1.5")

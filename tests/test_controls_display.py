@@ -53,6 +53,11 @@ class DisplayContracts(unittest.TestCase):
         self.backend.execute(self.request(self.panel, "brightness-down"))
         self.assertEqual(self.peer.brightness, 1)
 
+    def test_position_arguments_accept_negative_coordinates(self):
+        with patch.object(layout, "_command") as run:
+            layout._set("position", "eDP-1", (-120, 80))
+            run.assert_called_once_with("niri", "msg", "output", "eDP-1", "position", "set", "--", "-120", "80")
+
     def test_profile_defaults_to_revert_then_accepts_explicit_keep(self):
         app, frame = self.open_target(self.profile)
         cmd = self.request(self.profile, "profile-")
@@ -262,23 +267,71 @@ class LayoutContracts(unittest.TestCase):
                 self.assertEqual(self.change.call_count, count)
                 self.assertEqual(self.peer.scale, 1.25 if observed == 1.5 else 2)
 
-    def test_reverting_a_profile_restores_kept_scale_and_mode(self):
+    def test_reverting_a_profile_restores_position_after_mode_transform_and_scale(self):
         self.peer.scale = 1.75
         self.peer.mode = 1
+        self.peer.position = (-120, 80)
+        self.peer.transform = "Flipped90"
         manually_adjusted = self.peer.layout()
         def switch(kind, name, value):
             if kind == "profile":
                 self.peer.profile = value
                 self.peer.scale = 1.5 if value == "Reading" else 1.25
                 self.peer.mode = 0
+                self.peer.position = (0, 0)
+                self.peer.transform = "Normal"
             elif kind == "mode":
                 self.peer.mode = self.peer.layout().options(kind, name).index(value)
-            else:
+            elif kind == "transform":
+                self.assertEqual(value, "flipped-90")
+                self.peer.transform = "Flipped90"
+            elif kind == "scale":
                 self.peer.scale = float(value)
+            else:
+                self.assertEqual(kind, "position")
+                self.peer.position = value
         self.change.side_effect = switch
         result = layout.trial(manually_adjusted.revision, "profile", "kanshi", "Reading", lambda _: False)
         self.assertEqual(result, "reverted")
         self.assertEqual(self.peer.layout().revision, manually_adjusted.revision)
+        self.assertEqual([c.args[0] for c in self.change.call_args_list],
+                         ["profile", "profile", "mode", "transform", "scale", "position"])
+
+    def test_profile_does_not_overwrite_external_position_or_start_with_invalid_restore_data(self):
+        def switch(kind, name, value):
+            self.peer.profile = value
+            self.peer.position = (0, 0)
+
+        def moved(_):
+            self.peer.position = (180, 30)
+            return False
+
+        self.change.side_effect = switch
+        self.peer.position = (120, 80)
+        with self.assertRaisesRegex(LayoutError, "externally"):
+            layout.trial(self.peer.layout().revision, "profile", "kanshi", "Reading", moved)
+        self.change.assert_called_once_with("profile", "kanshi", "Reading")
+        self.assertEqual(self.peer.position, (180, 30))
+        self.change.reset_mock()
+        for key, value in (("x", None), ("y", False), ("x", 2**31), ("transform", "unknown")):
+            current = self.peer.layout()
+            current.outputs["eDP-1"]["logical"][key] = value
+            invalid = Layout("test", current.outputs, current.profiles)
+            self.assertFalse(invalid.options("profile", "kanshi"))
+            self.assertTrue(invalid.options("scale", "eDP-1"))
+            with patch.object(Layout, "read", return_value=invalid), self.assertRaises(LayoutError):
+                layout.trial(invalid.revision, "profile", "kanshi", "Desk", moved)
+        self.change.assert_not_called()
+
+    def test_an_independent_move_during_restore_aborts_before_setting_position(self):
+        self.peer.position = (120, 80)
+        before = self.peer.layout()
+        self.peer.position = (0, 0)
+        after = self.peer.layout()
+        self.peer.position = (180, 30)
+        with self.assertRaisesRegex(LayoutError, "changed while restoring"):
+            layout._restore_adjustments(before, after)
+        self.change.assert_not_called()
 
     def test_only_simple_named_kanshi_profiles_are_advertised(self):
         base = '# test\nprofile "Desk" {\n output DP-1 enable\n}\nprofile Travel {\n}\n'
@@ -290,6 +343,9 @@ class LayoutContracts(unittest.TestCase):
         outputs = self.before.outputs
         outputs["eDP-1"]["is_custom_mode"] = True
         self.assertFalse(Layout("x", outputs).options("mode", "eDP-1"))
+        self.assertFalse(Layout("x", outputs, self.before.profiles).options("profile", "kanshi"))
+        safe = dict(self.before.profiles, changes_mode=False)
+        self.assertTrue(Layout("x", outputs, safe).options("profile", "kanshi"))
         outputs["eDP-1"]["current_mode"] = None
         self.assertFalse(Layout("x", outputs).options("scale", "eDP-1"))
         outputs["eDP-1"]["current_mode"] = -1

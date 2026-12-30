@@ -517,10 +517,9 @@ def _run_controller(
         "-theme", str(theme),
         "-theme-str", sizing,
     ]
-    if utility != Utility.AUDIO:
-        # Fixed inventory order plus fuzzy metadata can put unrelated devices
-        # ahead of an exact name. Leave Apps and the other pickers alone.
-        command.extend(("-matching", "normal"))
+    # Keep inventory order. Match Audio words from their start so "muted"
+    # cannot select an unmuted device. Other pickers retain substring search.
+    command.extend(("-matching", "prefix" if utility == Utility.AUDIO else "normal"))
     if no_config:
         command.insert(1, "-no-config")
 

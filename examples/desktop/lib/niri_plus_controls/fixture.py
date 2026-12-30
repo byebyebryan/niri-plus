@@ -8,6 +8,7 @@ import io
 import uuid
 from typing import BinaryIO, Sequence
 
+from .audio import default_action
 from .model import (
     ActionKind,
     ActionSpec,
@@ -370,14 +371,7 @@ class FixtureBackend(ControlsBackend):
                                                   ActionKind.OPERATION, {"output": ref.stable_id},
                                                   description="Move only this stream · keep the default output", quick=True))
             elif not record.state.get("is_default"):
-                actions.append(
-                    ActionSpec(
-                        "set-default",
-                        f"Set this {direction} as default",
-                        ActionKind.OPERATION,
-                        parameters={"direction": direction},
-                    )
-                )
+                actions.append(default_action(direction))
             if type(record.state.get("volume_percent")) is int:
                 actions.extend(
                     (
@@ -687,6 +681,8 @@ class FixtureDisplay:
         self.clock = time.monotonic
         self.brightness = 45
         self.scale = 1.25
+        self.position = (0, 0)
+        self.transform = "Normal"
         self.mode = 0
         self.profile = "Desk"
         self.serial = "fixture-monitor"
@@ -708,7 +704,8 @@ class FixtureDisplay:
         from .layout import Layout
         return Layout("fixture", {"eDP-1": {
             "name": "eDP-1", "model": "Built-in display", "serial": self.serial,
-            "logical": {"scale": self.scale}, "current_mode": self.mode,
+            "logical": {"scale": self.scale, "x": self.position[0], "y": self.position[1],
+                        "transform": self.transform}, "current_mode": self.mode,
             "modes": [{"width": 1920, "height": 1080, "refresh_rate": 60000},
                       {"width": 1600, "height": 900, "refresh_rate": 60000}],
         }}, {"current": self.profile, "names": ("Desk", "Reading"), "config": "fixture", "socket": "fixture"})

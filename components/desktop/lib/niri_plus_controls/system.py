@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import time
 
 from .audio import NORMAL_VOLUME, _channels
 from .controls import SimpleBackend, Unavailable, digest
@@ -16,6 +17,7 @@ from .power import PowerBus, PROPS, PROFILE_NAMES
 from .idle import MODES
 
 
+HINT_TIMEOUT_MS = 300
 PICKERS = ("network", "bluetooth", "audio", "display", "power")
 ENTRIES = {
     "network": ("Wi-Fi, Ethernet and saved networks", "wifi wireless internet connection"),
@@ -38,8 +40,11 @@ def external_command(key):
     return None
 
 
-def _read(command):
-    result = subprocess.run(command, check=True, timeout=0.35, stdin=subprocess.DEVNULL,
+def _read(command, deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise Unavailable("Status deadline expired.")
+    result = subprocess.run(command, check=True, timeout=remaining, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     if len(result.stdout) > 1024 * 1024:
         raise ValueError
@@ -49,21 +54,22 @@ def _read(command):
 def _audio():
     # A directory lookup must never guess a remote audio server or autospawn
     # PulseAudio when the user has no local audio socket.
+    deadline = time.monotonic() + HINT_TIMEOUT_MS / 1000
     path = Path(os.environ.get("XDG_RUNTIME_DIR", "")) / "pulse/native"
     server = os.environ.get("PULSE_SERVER", "unix:" + str(path))
     if server not in (str(path), "unix:" + str(path)) or not path.is_absolute() or not path.is_socket():
         return ""
     prefix = ["pactl", "--server=unix:" + str(path), "--format=json"]
-    if _read([*prefix, "get-sink-mute", "@DEFAULT_SINK@"])["mute"]:
+    if _read([*prefix, "get-sink-mute", "@DEFAULT_SINK@"], deadline)["mute"]:
         return "Muted"
-    channels = _channels(_read([*prefix, "get-sink-volume", "@DEFAULT_SINK@"]))
+    channels = _channels(_read([*prefix, "get-sink-volume", "@DEFAULT_SINK@"], deadline))
     return f"{round(max(channels) * 100 / NORMAL_VOLUME)}%" if channels else ""
 
 
 def _display():
     if not os.environ.get("NIRI_SOCKET"):
         return ""
-    outputs = _read(["niri", "msg", "--json", "outputs"])
+    outputs = _read(["niri", "msg", "--json", "outputs"], time.monotonic() + HINT_TIMEOUT_MS / 1000)
     count = sum(row.get("current_mode") is not None for row in outputs.values())
     return f"{count} active"
 
@@ -72,7 +78,14 @@ class Status:
     """One short observation per entry. Failed hints never block opening it."""
 
     def __init__(self):
-        self.bus = PowerBus(timeout=300)
+        self.bus = PowerBus(timeout=HINT_TIMEOUT_MS)
+
+    def collect(self):
+        keys = [key for key in ENTRIES if key != "session"]
+        # Cancel the underlying I/O before joining the workers. A timeout on
+        # the futures alone would still block executor shutdown and the menu.
+        with self.bus.bounded(), ThreadPoolExecutor(max_workers=len(keys)) as pool:
+            return dict(zip(keys, pool.map(self, keys)))
 
     def network(self):
         name = "org.freedesktop.NetworkManager"
@@ -137,9 +150,8 @@ class SystemBackend(SimpleBackend):
         self.fixture = fixture
         self._hints = {}
         if fixture:
-            samples = dict(network="Studio", bluetooth="1 connected", audio="45%", display="2 active",
-                           power="76% · Balanced", notifications="Do not disturb")
-            self.status = lambda key: samples.get(key, "")
+            self._hints = dict(network="Studio", bluetooth="1 connected", audio="45%", display="2 active",
+                               power="76% · Balanced", notifications="Do not disturb")
         else:
             self.status = Status()
 
@@ -159,9 +171,8 @@ class SystemBackend(SimpleBackend):
         ), ()
 
     def rows(self):
-        keys = [key for key in ENTRIES if key != "session"]
-        with ThreadPoolExecutor(max_workers=len(keys)) as pool:
-            self._hints = dict(zip(keys, pool.map(self.status, keys)))
+        if not self.fixture:
+            self._hints = self.status.collect()
         return [self._row(key, self._hints.get(key, "")) for key in ENTRIES]
 
     def inspect_target(self, ref):

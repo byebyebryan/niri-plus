@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
+from threading import Timer
 
 from .model import (
     ActionSpec, Availability, DetailsSnapshot, InventorySnapshot, OperationRequest,
@@ -25,6 +27,7 @@ class Bus:
 
     def __init__(self, timeout=1400):
         self.timeout = timeout
+        self._cancellable = None
         try:
             from gi.repository import Gio, GLib
         except ImportError:
@@ -32,13 +35,33 @@ class Bus:
         else:
             self.Gio, self.GLib = Gio, GLib
 
+    @contextmanager
+    def bounded(self):
+        """Share one deadline across a group of calls, including bus setup."""
+        if self.Gio is None or self._cancellable is not None:
+            yield self._cancellable
+            return
+        cancel = self.Gio.Cancellable.new()
+        timer = Timer(self.timeout / 1000, cancel.cancel)
+        timer.start()
+        self._cancellable = cancel
+        try:
+            yield cancel
+        finally:
+            self._cancellable = None
+            timer.cancel()
+            timer.join()
+
     def _call(self, session, name, path, interface, method, signature, args):
         if self.Gio is None:
             raise Unavailable("Install PyGObject for desktop bus access.")
         try:
-            bus = self.Gio.bus_get_sync(self.Gio.BusType.SESSION if session else self.Gio.BusType.SYSTEM)
-            return bus.call_sync(name, path, interface, method, self.GLib.Variant(signature, args), None,
-                                 self.Gio.DBusCallFlags.NO_AUTO_START, self.timeout, None).unpack()
+            with self.bounded() as cancel:
+                if cancel.is_cancelled():
+                    raise Unavailable("The desktop bus did not respond in time.")
+                bus = self.Gio.bus_get_sync(self.Gio.BusType.SESSION if session else self.Gio.BusType.SYSTEM, cancel)
+                return bus.call_sync(name, path, interface, method, self.GLib.Variant(signature, args), None,
+                                     self.Gio.DBusCallFlags.NO_AUTO_START, self.timeout, cancel).unpack()
         except self.GLib.Error as error:
             raise Unavailable("Service unavailable or request refused. Refresh to check.") from error
 

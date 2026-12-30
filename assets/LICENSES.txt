@@ -218,3 +218,13 @@ The new media use components 0.4.3 and swaync-bryan 0.12.6-17. All earlier media
 pins, dates and capture receipts are retained. See provenance.json and
 docs/planning/swaync-reference-sync-20261107.md for measurements, raw/output/
 stream hashes, capture processing and the separate human review boundary.
+
+assets/demo-daily-controls-800.mp4, assets/demo-daily-controls-800.png,
+assets/workflow-browser-daily-800.png, assets/workflow-terminal-daily-800.png
+and assets/workflow-controls-daily-800.png: MIT, Copyright 2026 Bryan Bai.
+Original footage and stills from a private nested Niri session, captured
+2026-12-30. The public Niri Plus guide and repository are shown in Chrome
+and Kitty alongside Rofi with sample devices. Independent applications and
+fonts retain their own licenses. The recording has no audio track.
+Source and measurements: docs/planning/daily-controls-capture-20261230.md
+and assets/provenance.json.

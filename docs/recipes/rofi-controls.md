@@ -11,6 +11,27 @@ manual display positions on profile rollback. You can
 [install the controls separately](#install-with-an-agent). The
 [Arch reference](../setup-agent.md) keeps the 0.4.3 action strip shown below.
 
+## Native controls in use
+
+From **Apps**, open **System** and type `keep screen on`. Choose **Power**,
+open **Keep screen on**, then choose how long you need. Use the arrows and
+Enter to select a visible action. Tab and Shift+Tab cycle the quick actions
+for the same item.
+
+Choose a chapter to watch a task in the 0.13.1 menus. The devices and changes
+are simulated.
+
+<!-- niri-plus:demo-daily-controls-800 -->
+[Watch the silent controls demo](../../assets/demo-daily-controls-800.mp4).
+Open Apps at 0:11, System at 0:14, Power at 0:20, Audio at 0:34, Wi-Fi at 0:49,
+Bluetooth at 0:57 and Display at 1:11.
+<!-- /niri-plus:demo-daily-controls-800 -->
+
+[Continue to the 0.13.1 controls](#daily-controls) or
+[watch the 0.4.3 Arch guest](../tour-earlier.md#audio-and-network-in-the-november-arch-guest).
+
+## Arch reference inputs
+
 The [0.4.3 release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.4.3)
 pins the complete 44-file bundle, API 1:
 
@@ -27,21 +48,11 @@ It uses fictional devices and simulated outcomes. The green frame marks a
 connected/default device; blue marks keyboard selection. Muted, Saved and
 Paired remain readable text states.
 
-## Native controls in use
-
-The staged Arch reference shows actual Ethernet and virtual-audio devices
-beside the Niri Plus homepage in Chrome and Kitty. Wi-Fi and Bluetooth hardware
-are absent in this guest.
-
-<!-- niri-plus:demo-controls-sidebar-800 -->
-Open Audio and inspect Details, then inspect the connected Ethernet link in
-Network. Earlier captures retain the volume/mute adjustment and restoration sequence.
-<!-- /niri-plus:demo-controls-sidebar-800 -->
-
 ## Everyday use
 
-Open `Mod+D` and choose **Network**, **Audio** or **Bluetooth**. Up/Down moves
-through devices. The landing list has fixed **Open / Details** actions.
+In the **0.4.3 Arch reference**, open `Mod+D` and choose **Network**, **Audio**
+or **Bluetooth**. Up/Down moves through devices. The landing list has fixed
+**Open / Details** actions.
 Tab and Shift+Tab cycle them. Open pins the chosen device into a focused page.
 The 0.4.3 reference shows its operations in a strip. Enter runs the selected
 action. Left/Right and Ctrl+B/Ctrl+F edit search. Escape/Ctrl+G closes the menu.

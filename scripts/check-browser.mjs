@@ -130,13 +130,22 @@ try {
   assert.ok((await textResponse.text()).startsWith("# Agent setup guide"));
   assert.ok((await textResponse.text()).includes("## Completion report"));
   checks += 8;
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(origin);
-  const nativeDemoLink = page.locator('a[href$="tour/#native-reference-demo"]');
+  const nativeDemoLink = page.locator('.hero a[href$="tour/#demo-daily-controls-800"]');
   assert.equal(await nativeDemoLink.count(), 1);
   await nativeDemoLink.click();
-  assert.match(page.url(), /tour\/#native-reference-demo$/);
+  assert.match(page.url(), /tour\/#demo-daily-controls-800$/);
+  await page.evaluate(() => document.fonts.ready);
+  const targetVideo = page.locator("#demo-daily-controls-800 video");
+  await page.waitForFunction(() => {
+    const bounds = document.querySelector("#demo-daily-controls-800 video").getBoundingClientRect();
+    return bounds.top >= 0 && bounds.bottom <= innerHeight;
+  }, null, { timeout: 5000 });
+  assert.equal(await targetVideo.evaluate((node) => node.paused), true);
+  checks += 2;
   assert.equal(await page.locator("[data-native-demo]").count(), 2);
-  assert.equal(await page.locator("[data-native-demo]").first().getAttribute("data-native-demo"), "desktop-sidebar-800");
+  assert.equal(await page.locator("[data-native-demo]").first().getAttribute("data-native-demo"), "daily-controls-800");
   const earlierLink = page.locator('main a[href$="tour/earlier/"], main a[href="earlier/"]').first();
   assert.equal(await earlierLink.count(), 1);
   const provenanceResponse = await page.request.get(origin + "assets/provenance.json");
@@ -144,13 +153,13 @@ try {
   const provenance = await provenanceResponse.json();
   const clipsById = Object.fromEntries(provenance.desktop_demos.clips.map((clip) => [clip.id, clip]));
   const inventoriedAssets = new Set(provenance.files.map((file) => file.path));
-  const previousClipIds = ["browser-files", "controls", "controls-800", "controls-git-800", "controls-site-800", "desktop", "desktop-800", "desktop-git-800", "desktop-site-800", "information", "overview", "terminal"];
-  const currentClipIds = new Set(["desktop-sidebar-800", "controls-sidebar-800"]);
+  const previousClipIds = ["browser-files", "controls", "controls-800", "controls-git-800", "controls-sidebar-800", "controls-site-800", "desktop", "desktop-800", "desktop-git-800", "desktop-site-800", "information", "overview", "terminal"];
+  const currentClipIds = new Set(["desktop-sidebar-800", "daily-controls-800"]);
   assert.deepEqual(Object.keys(clipsById).sort(), [...previousClipIds, ...currentClipIds].sort());
   const archiveClipIds = Object.keys(clipsById).filter((id) => !currentClipIds.has(id)).sort();
   assert.deepEqual(archiveClipIds, [...previousClipIds].sort());
   assert.equal(currentClipIds.size, 2);
-  assert.equal(archiveClipIds.length, 12);
+  assert.equal(archiveClipIds.length, 13);
   for (const id of previousClipIds) {
     assert.ok(clipsById[id], `archived clip record is retained: ${id}`);
   }
@@ -170,6 +179,54 @@ try {
   const invalidRange = await page.request.get(origin + "assets/demo-overview.mp4", { headers: { Range: "bytes=999999999999999-" } });
   assert.equal(invalidRange.status(), 416);
   checks += 5;
+  // Seek from a cold player as well as during playback. The href is also
+  // the direct, time-addressed MP4 when JavaScript is disabled.
+  const daily = clipsById["daily-controls-800"];
+  assert.deepEqual(daily.chapters.map(({ seconds, title }) => [seconds, title]), [
+    [0, "Desktop"], [11, "Apps"], [14, "System"], [20, "Power"],
+    [34, "Audio"], [49, "Wi-Fi"], [57, "Bluetooth"], [71, "Display"],
+  ]);
+  for (const [route, width] of [["tour/", 1280], ["recipes/rofi-controls/", 375]]) {
+    await page.setViewportSize({ width, height: 960 });
+    await page.goto(origin + route);
+    const demo = page.locator('[data-native-demo="daily-controls-800"]');
+    const player = demo.locator("video");
+    const chapters = demo.locator(".demo-chapters a");
+    assert.equal(await chapters.count(), daily.chapters.length);
+    assert.equal(await player.evaluate((node) => node.paused && node.readyState === 0), true);
+    for (const index of [4, 7, 2, 0, 1, 3, 5, 6]) {
+      const link = chapters.nth(index);
+      const { seconds } = daily.chapters[index];
+      if (index % 2 === 0) {
+        await link.focus();
+        await page.keyboard.press("Enter");
+      } else {
+        await link.click();
+      }
+      await page.waitForFunction((start) => {
+        const video = document.querySelector('[data-native-demo="daily-controls-800"] video');
+        const active = document.querySelector('.demo-chapters a[aria-current="time"]');
+        return !video.paused && !video.seeking && video.currentTime >= start && video.currentTime < start + 2
+          && active?.dataset.start === String(start);
+      }, seconds, { timeout: 8000 });
+      await player.evaluate((node) => node.pause());
+      assert.equal(await demo.locator('.demo-chapters a[aria-current="time"]').count(), 1);
+      assert.equal(await link.getAttribute("aria-current"), "time");
+      assert.equal(await link.evaluate((node) => document.activeElement === node), true);
+      assert.equal(page.url(), origin + route);
+      checks += 4;
+    }
+    // Scrubbing the native player follows the chapter without moving focus.
+    await player.evaluate((node) => { node.currentTime = 24; });
+    await demo.locator('.demo-chapters a[data-start="20"][aria-current="time"]').waitFor();
+    assert.equal(await chapters.nth(6).evaluate((node) => document.activeElement === node), true);
+    assert.equal(await player.evaluate((node) => node.paused), true);
+    const crowded = await chapters.evaluateAll((links) => links.filter((link) =>
+      link.scrollWidth > link.clientWidth + 1 || link.getBoundingClientRect().height < 44).map((link) => link.textContent));
+    assert.deepEqual(crowded, []);
+    checks += 5;
+  }
+  await page.setViewportSize({ width: 1280, height: 1000 });
   for (const name of [...previousClipIds, ...currentClipIds]) {
     await page.goto(origin + (currentClipIds.has(name) ? "tour/" : "tour/earlier/"));
     const selector = `[data-native-demo="${name}"] video`;
@@ -182,7 +239,15 @@ try {
     const clip = clipsById[name];
     assert.ok(clip, `missing provenance record: ${name}`);
     assert.equal(clip.human_review, "pending", "automated playback does not substitute for human review");
-    if (currentClipIds.has(name)) {
+    if (name === "daily-controls-800") {
+      assert.equal(clip.source_versions.components.version, "0.13.1");
+      assert.equal(clip.source_versions.browser_content.browser_zoom_percent, 125);
+      assert.equal(clip.source_versions.browser_content.compositor_scale, 1);
+      assert.equal(clip.full_decode, "passed");
+      assert.match(clip.blackdetect, /no intervals/);
+      assert.match(await page.locator(`[data-native-demo="${name}"] .eyebrow`).innerText(), /nested niri session with sample devices/i);
+    }
+    if (["desktop-sidebar-800", "controls-sidebar-800"].includes(name)) {
       assert.equal(clip.source_versions.browser_content.url, "http://127.0.0.1:8766/");
       assert.equal(clip.source_versions.browser_content.title, "A desktop for the way I work — Niri Plus");
       assert.equal(clip.source_versions.browser_content.account_state, "signed out; real first-run flow in a disposable guest");
@@ -289,10 +354,10 @@ try {
   assert.equal(page.url(), origin + "recipes/rofi-controls/#wi-fi-and-bluetooth-actions");
   assert.equal(await page.locator("h3:target").innerText(), "Wi-Fi and Bluetooth actions");
   checks += 3;
-  const recipeClip = page.locator('[data-native-demo="controls-sidebar-800"] video');
+  const recipeClip = page.locator('[data-native-demo="daily-controls-800"] video');
   assert.equal(await recipeClip.count(), 1);
-  assert.ok((await recipeClip.getAttribute("poster")).endsWith("assets/demo-controls-sidebar-800.png"));
-  assert.ok((await recipeClip.locator("source").getAttribute("src")).endsWith("assets/demo-controls-sidebar-800.mp4"));
+  assert.ok((await recipeClip.getAttribute("poster")).endsWith("assets/demo-daily-controls-800.png"));
+  assert.ok((await recipeClip.locator("source").getAttribute("src")).endsWith("assets/demo-daily-controls-800.mp4"));
   checks += 3;
   await page.setViewportSize({ width: 375, height: 900 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -455,25 +520,21 @@ try {
   }
   const workflow = provenance.desktop_walkthrough;
   assert.equal(workflow.type, "native captured frames");
-  assert.equal(workflow.related_video, "assets/demo-desktop-sidebar-800.mp4");
-  assert.deepEqual(workflow.scenes.map((scene) => scene.image).sort(), [
-    "assets/workflow-browser-sidebar-800.png",
-    "assets/workflow-controls-sidebar-800.png",
-    "assets/workflow-panel-sidebar-800.png",
-    "assets/workflow-terminal-sidebar-800.png",
-  ].sort());
-  assert.deepEqual(Object.fromEntries(workflow.scenes.map((scene) => [scene.id, scene.watch_from_seconds])), {
-    browser: 0,
-    terminal: 6,
-    panel: 11,
-    controls: 29,
-  });
+  assert.deepEqual(workflow.scenes.map(({ id, clip_id, image, watch_from_seconds }) =>
+    [id, clip_id, image, watch_from_seconds]), [
+    ["browser", "daily-controls-800", "assets/workflow-browser-daily-800.png", 0],
+    ["terminal", "daily-controls-800", "assets/workflow-terminal-daily-800.png", 8],
+    ["panel", "desktop-sidebar-800", "assets/workflow-panel-sidebar-800.png", 11],
+    ["controls", "daily-controls-800", "assets/workflow-controls-daily-800.png", 14],
+  ]);
   for (const route of ["", "tour/"]) {
     for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(origin + route);
       const workbench = page.locator("[data-workbench]");
-      assert.ok((await workbench.locator(":scope > figcaption").innerText()).includes(`Components ${workflow.components_version}`));
+      const caption = await workbench.locator(":scope > figcaption").innerText();
+      assert.match(caption, /0\.13\.1 with sample devices/);
+      assert.match(caption, /Arch reference.*0\.4\.3/);
       checks += 1;
       assert.equal(await workbench.locator(".desktop-stage, [data-scene-overlay]").count(), 0);
       for (const scene of workflow.scenes) {
@@ -494,7 +555,7 @@ try {
         const fullScale = await image.evaluate((element) => element.getBoundingClientRect().width / element.closest(".workflow-frame").clientWidth);
         assert.ok(Math.abs(fullScale - 1) < 0.01, `scene should retain the full desktop: ${scene.id}`);
         const watch = new URL(await panel.locator('.scene-links a[href*=".mp4"]').getAttribute("href"), page.url());
-        assert.ok(watch.pathname.endsWith(workflow.related_video));
+        assert.ok(watch.pathname.endsWith(clipsById[scene.clip_id].video));
         if (Number.isFinite(scene.watch_from_seconds)) assert.equal(watch.hash, `#t=${scene.watch_from_seconds}`);
         else assert.equal(watch.hash, "", "unverified capture times must not become scene links");
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -551,7 +612,7 @@ try {
   checks += 2;
   const noScript = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 375, height: 900 } });
   const staticPage = await noScript.newPage();
-  for (const route of ["", "tour/", "tour/earlier/", "design/", "design/contrast/", "components/", "recipes/terminal/", "recipes/desktop-utilities/", "setup/", "setup/agent/", "reference/"]) {
+  for (const route of ["", "tour/", "tour/earlier/", "design/", "design/contrast/", "components/", "recipes/terminal/", "recipes/desktop-utilities/", "recipes/rofi-controls/", "setup/", "setup/agent/", "reference/"]) {
     await staticPage.goto(origin + route);
     assert.ok((await staticPage.locator("main").innerText()).length > 400);
     const nativeContents = staticPage.locator(".sidebar-contents");
@@ -560,6 +621,16 @@ try {
       assert.equal(await nativeContents.evaluate((node) => node.open), true);
       assert.ok(await nativeContents.locator("a").first().isVisible());
       checks += 2;
+    }
+    if (["tour/", "recipes/rofi-controls/"].includes(route)) {
+      const chapters = staticPage.locator(".demo-chapters a");
+      assert.equal(await chapters.count(), daily.chapters.length);
+      for (const [index, { seconds }] of daily.chapters.entries()) {
+        const link = chapters.nth(index);
+        assert.ok(await link.isVisible());
+        assert.equal(new URL(await link.getAttribute("href"), staticPage.url()).href, origin + daily.video + "#t=" + seconds);
+        checks += 2;
+      }
     }
     assert.equal(await staticPage.locator("[data-scene-controls]:visible").count(), 0);
     assert.equal(await staticPage.locator("[data-capture-controls]:visible").count(), 0);
@@ -584,7 +655,7 @@ try {
   const currentNoJsClipIds = [...currentClipIds];
   const archiveNoJsClipIds = Object.keys(clipsById).filter((id) => !currentClipIds.has(id));
   assert.equal(currentNoJsClipIds.length, 2);
-  assert.equal(archiveNoJsClipIds.length, 12);
+  assert.equal(archiveNoJsClipIds.length, 13);
   checks += 2;
   for (const [route, clipIds] of [
     ["tour/", currentNoJsClipIds],

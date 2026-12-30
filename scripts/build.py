@@ -32,7 +32,7 @@ PAGES = {
     "recipes/away-mode/": ("docs/recipes/away-mode.md", "Keep Niri displays off during unattended browser-agent work with an optional manual away mode."),
     "design/": ("docs/design.md", "Neutral Slate: appearance, behavior, palette, typography, and setup for the Niri Plus desktop."),
     "design/contrast/": ("docs/design/contrast.md", "Compare a clearer warm desktop and a separate pure-black terminal palette with the current Neutral Slate design."),
-    "tour/": ("docs/tour.md", "Explore browser, terminal, notification, clipboard, and remote-host workflows."),
+    "tour/": ("docs/tour.md", "Watch daily Rofi controls in Niri and explore browser, terminal, notification and remote workflows."),
     "tour/earlier/": ("docs/tour-earlier.md", "Earlier native Arch recordings, retained with their original capture dates, source pins and appearance."),
     "architecture/": ("docs/architecture.md", "How Niri, SwayNC, Rofi, Kitty, and small session services fit together."),
     "components/": ("docs/components.md", "Canonical Niri Plus component sources, public exports, consumer boundaries, and release status."),
@@ -44,7 +44,7 @@ PAGES = {
     "recipes/appearance/": ("docs/recipes/appearance.md", "Scoped Neutral Slate appearance fragments for Niri, Rofi, SwayNC, Gtklock, Qt, and KDE."),
     "recipes/terminal/": ("docs/recipes/terminal.md", "Kitty, Zsh, Powerlevel10k, history, completion, and the terminal-centered workflow."),
     "recipes/desktop-utilities/": ("docs/recipes/desktop-utilities.md", "Portable Network, Bluetooth, Audio, and Session entry points for a Niri desktop."),
-    "recipes/rofi-controls/": ("docs/recipes/rofi-controls.md", "Direct Rofi Network, Audio and Bluetooth controls: opt-in release, agent setup and acceptance boundaries."),
+    "recipes/rofi-controls/": ("docs/recipes/rofi-controls.md", "Find a task in System or open Network, Bluetooth, Audio, Display and Power directly in Rofi."),
     "recipes/displays/": ("docs/recipes/displays.md", "Kanshi display profiles, logical scaling, docking and recovery under Niri."),
     "recipes/login/": ("docs/recipes/login.md", "SDDM session entry and a separately derived Neutral Slate login theme."),
     "recipes/hardware-feedback/": ("docs/recipes/hardware-feedback.md", "Transient volume, microphone and laptop-backlight feedback with the managed helpers."),
@@ -57,10 +57,11 @@ SOURCES = {source: route for route, (source, _) in PAGES.items()}
 ASSETS = {"style.css", "site.js", "contrast.css", "contrast.js", "favicon.svg", "social.png", "workflow-browser.png", "workflow-terminal.png", "workflow-panel.png", "workflow-controls.png", "workflow-browser-git-800.png", "workflow-terminal-git-800.png", "workflow-panel-git-800.png", "workflow-controls-git-800.png", "workflow-browser-site-800.png", "workflow-terminal-site-800.png", "workflow-panel-site-800.png", "workflow-controls-site-800.png", "agent-plus.png", "agent-plus-800.png", "agent-plus-git-800.png", "agent-plus-site-800.png", "panel.png", "panel-ethernet.png", "provenance.json", "LICENSES.txt", "arch-reference/themed-greeter-after-reboot.png", "arch-reference/gtklock-replay-neutral-slate.png", "arch-reference/chrome-ime-replay-fractional-preedit.png", "arch-reference/black-workspace-041.png", "arch-reference/desktop-800.png", "arch-reference/desktop-git-800.png", "arch-reference/desktop-site-800.png"}
 DEMO_ASSETS = {
     f"assets/demo-{scene}.{suffix}"
-    for scene in ("overview", "browser-files", "terminal", "information", "controls", "desktop-041", "desktop-800", "controls-800", "desktop-git-800", "controls-git-800", "desktop-site-800", "controls-site-800", "desktop-sidebar-800", "controls-sidebar-800")
+    for scene in ("overview", "browser-files", "terminal", "information", "controls", "desktop-041", "desktop-800", "controls-800", "desktop-git-800", "controls-git-800", "desktop-site-800", "controls-site-800", "desktop-sidebar-800", "controls-sidebar-800", "daily-controls-800")
     for suffix in ("mp4", "png")
 }
 ASSETS |= {"workflow-browser-sidebar-800.png", "workflow-terminal-sidebar-800.png", "workflow-panel-sidebar-800.png", "workflow-controls-sidebar-800.png", "arch-reference/desktop-sidebar-800.png"}
+ASSETS |= {"workflow-browser-daily-800.png", "workflow-terminal-daily-800.png", "workflow-controls-daily-800.png"}
 SWAYNC_DEMO_ASSETS = {
     "assets/demo-desktop-sidebar-800.mp4",
     "assets/workflow-panel-sidebar-800.png",
@@ -109,6 +110,7 @@ PUBLIC_TOOLS = {
     "tools/reference/away-inputs.json",
 }
 PUBLIC_LOCAL_DOCS = {
+    "docs/planning/daily-controls-capture-20261230.md",
     "docs/planning/reference-qualification-20261108.md",
     "docs/planning/swaync-reference-sync-20261107.md",
     "docs/planning/swaync-reference-release2-20261114.md",
@@ -300,7 +302,7 @@ DEMO_CLIPS = {
         "poster": "assets/demo-desktop-site-800.png",
         "id": "demo-desktop-site-800",
         "title": "The everyday desktop, at work",
-        "description": "Chrome shows the current Niri Plus homepage beside a clean public sample project in Kitty. Browser, file, panel, clipboard and device-control tasks happen on the same staged desktop.",
+        "description": "Chrome shows the October Niri Plus homepage beside a clean public sample project in Kitty. Browser, file, panel, clipboard and device-control tasks happen on the same staged desktop.",
         "steps": [
             "Move between the Niri Plus homepage and the public sample project in Kitty.",
             "Download a public sample, open it in Dolphin, and select the same file in Chrome's GTK chooser.",
@@ -319,7 +321,7 @@ DEMO_CLIPS = {
         "poster": "assets/demo-controls-site-800.png",
         "id": "demo-controls-site-800",
         "title": "Device controls, on demand",
-        "description": "Audio and Network open beside the current Niri Plus homepage and Kitty. The staged guest shows its virtual-audio and Ethernet state with named keyboard actions.",
+        "description": "Audio and Network open beside the October Niri Plus homepage and Kitty. The staged guest shows its virtual-audio and Ethernet state with named keyboard actions.",
         "steps": [
             "Open Audio, inspect its default devices, and select Details with Tab and Enter.",
             "Adjust the virtual output volume and mute state, then restore the original values.",
@@ -334,12 +336,30 @@ DEMO_CLIPS = {
 }
 
 DEMO_CLIPS.update({
+    "daily-controls-800": {
+        "video": "assets/demo-daily-controls-800.mp4",
+        "poster": "assets/demo-daily-controls-800.png",
+        "id": "demo-daily-controls-800",
+        "player_label": "Rofi controls",
+        "title": "Find a setting by task or device",
+        "description": "Open System for a task search, or launch an individual picker from Apps. Arrows and Enter move through the visible choices. Tab cycles quick actions on the selected device.",
+        "steps": [
+            "Check the release in Kitty beside the controls guide in Chrome.",
+            "Search System for “keep screen on”, choose 30 minutes in Power, then resume normal idle behavior.",
+            "Review the warning about active calls in Audio. Cancel the switch to Headphones.",
+            "Compare two Wi-Fi results named Studio and inspect the saved network on wlan0.",
+            "Review Forget device in Bluetooth and cancel to keep the speaker paired.",
+            "Use Tab to select Brightness +5% in Display. Press Enter twice to go from 45% to 55%.",
+        ],
+        "setup": [("Controls guide", "recipes/rofi-controls.md#daily-controls"), ("Install the controls", "recipes/rofi-controls.md#install-with-an-agent")],
+        "dimensions": (1280, 800),
+    },
     "desktop-sidebar-800": {
         "video": "assets/demo-desktop-sidebar-800.mp4",
         "poster": "assets/demo-desktop-sidebar-800.png",
         "id": "demo-desktop-sidebar-800",
         "title": "Information at a glance",
-        "description": "The current full-height sidebar beside Chrome and a black Kitty terminal: time, system meters, paired Ethernet details and individual notification cards in a fresh staged Arch guest.",
+        "description": "The November Arch reference shows a full-height sidebar with time, system meters, Ethernet details and individual notification cards beside Chrome and Kitty.",
         "steps": [
             "Return from the homepage to the public sample project in Kitty.",
             "Open the sidebar for time, system readings, the active Ethernet address and upload/download rates.",
@@ -353,12 +373,12 @@ DEMO_CLIPS.update({
         "video": "assets/demo-controls-sidebar-800.mp4",
         "poster": "assets/demo-controls-sidebar-800.png",
         "id": "demo-controls-sidebar-800",
-        "title": "Native controls beside the sidebar reference",
-        "description": "Audio and Network use the same retained controls payloads in components 0.4.3. The fresh Arch guest reports virtual audio and its actual primary Ethernet link.",
+        "title": "Audio and Network in the November reference",
+        "description": "The staged Arch guest reports virtual audio and its primary Ethernet link using the 0.4.3 controls.",
         "steps": [
             "Open Audio and inspect the default virtual devices and Details.",
             "Inspect Network and its connected Ethernet address.",
-            "Return to the browser and terminal; absent wireless hardware stays unavailable.",
+            "Return to the browser and terminal. This guest has no wireless hardware.",
         ],
         "setup": [("Direct Rofi controls", "recipes/rofi-controls.md"), ("Arch reference", "setup-agent.md")],
         "dimensions": (1280, 800),
@@ -470,6 +490,25 @@ def validate_desktop_demo_manifest(provenance, *, require_complete=False):
         duration = clip.get("duration_seconds")
         if not isinstance(duration, (int, float)) or isinstance(duration, bool) or duration <= 0:
             raise ValueError(f"desktop demo must record its measured duration: {clip['id']}")
+        if clip["id"] == "daily-controls-800":
+            if (clip.get("capture_label") != "Nested Niri session with sample devices"
+                    or clip.get("source_versions", {}).get("components", {}).get("version") != "0.13.1"
+                    or clip.get("capture_receipt_path") != "docs/planning/daily-controls-capture-20261230.md"):
+                raise ValueError("daily controls must identify their own sample session, release and receipt")
+            if not clip.get("chapters"):
+                raise ValueError("daily controls must include playback chapters")
+        if "chapters" in clip:
+            chapters = clip["chapters"]
+            if not isinstance(chapters, list) or not chapters:
+                raise ValueError("desktop demo chapters must be a nonempty list")
+            previous = -1
+            for chapter in chapters:
+                start = chapter.get("seconds") if isinstance(chapter, dict) else None
+                if (type(start) is not int or not previous < start < duration
+                        or (previous == -1 and start != 0)
+                        or not isinstance(chapter.get("title"), str) or not chapter["title"].strip()):
+                    raise ValueError(f"invalid desktop demo chapter: {clip['id']}")
+                previous = start
         frame_count = clip.get("frame_count")
         if not isinstance(frame_count, int) or isinstance(frame_count, bool) or frame_count <= 0:
             raise ValueError(f"desktop demo must record its decoded frame count: {clip['id']}")
@@ -595,6 +634,25 @@ def desktop_demo_provenance():
     return validate_desktop_demo_manifest(json.loads((ROOT / "assets/provenance.json").read_text()))
 
 
+def validate_workflow_scenes(scenes, clips, records):
+    """A still and its time link must identify the same capture, even across releases."""
+    if [scene.get("id") for scene in scenes] != ["browser", "terminal", "panel", "controls"]:
+        raise ValueError("workflow scene inventory differs from the site contract")
+    public_images = {"assets/" + path for path in ASSETS if path.startswith("workflow-")}
+    for scene in scenes:
+        clip = clips.get(scene.get("clip_id"))
+        start = scene.get("watch_from_seconds")
+        image = scene.get("image")
+        record = records.get(image)
+        if (not clip or type(start) is not int or not 0 <= start < clip["duration_seconds"]
+                or not record or image not in public_images or not image.startswith(f"assets/workflow-{scene['id']}-")
+                or record.get("capture_date") != clip["capture_date"]
+                or record.get("capture_receipt_path") != clip.get("capture_receipt_path")
+                or not scene.get("capture_utc") or scene["capture_utc"] != record.get("capture_utc")
+                or hashlib.sha256((ROOT / image).read_bytes()).hexdigest() != record.get("sha256")):
+            raise ValueError(f"workflow scene differs from its recorded source: {scene['id']}")
+
+
 def validate_desktop_demo_sources():
     """Verify the staged public media against its manifest before the build."""
     missing = [path for path in sorted(DEMO_ASSETS) if not (ROOT / path).is_file()]
@@ -603,6 +661,8 @@ def validate_desktop_demo_sources():
     provenance = json.loads((ROOT / "assets/provenance.json").read_text())
     validate_desktop_demo_manifest(provenance, require_complete=True)
     records = {item["path"]: item for item in provenance["files"]}
+    clips = {clip["id"]: clip for clip in provenance["desktop_demos"]["clips"]}
+    validate_workflow_scenes(provenance["desktop_walkthrough"]["scenes"], clips, records)
     for path in sorted(DEMO_ASSETS):
         source = ROOT / path
         payload = source.read_bytes()
@@ -846,6 +906,31 @@ def partial(name):
     return (ROOT / "site" / name).read_text().replace("@@BASE@@", BASE)
 
 
+def workbench():
+    """Resolve each still and watch link together, including the separate Arch guest."""
+    scenes = json.loads((ROOT / "assets/provenance.json").read_text())["desktop_walkthrough"]["scenes"]
+    html = partial("workbench.html")
+    for scene in scenes:
+        key = scene["id"].upper()
+        video = DEMO_CLIPS[scene["clip_id"]]["video"]
+        html = html.replace(f"@@{key}_IMAGE@@", BASE + scene["image"])
+        html = html.replace(f"@@{key}_WATCH@@", f'{BASE}{video}#t={scene["watch_from_seconds"]}')
+    return html
+
+
+def demo_chapters(record, video):
+    if "chapters" not in record:
+        return ""
+    links = []
+    for chapter in record["chapters"]:
+        start = chapter["seconds"]
+        links.append(
+            f'<a href="{video}#t={start}" data-start="{start}">'
+            f'<span>{start // 60}:{start % 60:02}</span> {escape(chapter["title"])}</a>'
+        )
+    return '<nav class="demo-chapters" aria-label="Video chapters">' + "".join(links) + "</nav>"
+
+
 def demo(name):
     clip = DEMO_CLIPS[name]
     provenance = desktop_demo_provenance()
@@ -853,7 +938,15 @@ def demo(name):
     versions = record.get("source_versions", provenance["source_versions"])
     video = link("docs/tour.md", "../" + clip["video"])
     poster = link("docs/tour.md", "../" + clip["poster"])
-    capture_label = escape(provenance["capture_label"])
+    capture_label = escape(record.get("capture_label", provenance["capture_label"]))
+    eyebrow = f'<p class="eyebrow">{capture_label}</p>'
+    heading = ""
+    if "player_label" in clip:
+        heading = (
+            f'<div class="demo-heading"><strong>{escape(clip["player_label"])} · '
+            f'{escape(versions["components"]["version"])}</strong>{eyebrow}</div>'
+        )
+        eyebrow = ""
     codec = "H.264" if record["video_codec"].lower() == "h264" else record["video_codec"]
     file_records = {item["path"]: item for item in json.loads((ROOT / "assets/provenance.json").read_text())["files"]}
     video_hash = file_records[clip["video"]]["sha256"]
@@ -873,16 +966,17 @@ def demo(name):
         f'<a href="{escape(link("docs/tour.md", target), quote=True)}">{escape(label)}</a>'
         for label, target in clip["setup"]
     )
-    return f'''<figure class="native-demo" id="{clip['id']}" data-native-demo="{name}">
+    return f'''<figure class="native-demo" id="{clip['id']}" data-native-demo="{name}">{heading}
   <video class="native-demo-video" controls preload="none" playsinline width="{record['width']}" height="{record['height']}" style="aspect-ratio: {record['width']} / {record['height']}" poster="{poster}" aria-label="{escape(clip['title'], quote=True)} video" aria-describedby="{clip['id']}-summary">
     <source src="{video}" type="video/mp4">
     <a class="native-demo-fallback" href="{video}"><img src="{poster}" width="{record['width']}" height="{record['height']}" alt="{escape(clip['title'], quote=True)} poster; open the video file to play the native desktop recording">Open or download the video.</a>
   </video>
-  <figcaption class="native-demo-caption" id="{clip['id']}-summary">
-    <p class="eyebrow">{capture_label}</p>
+  <figcaption class="native-demo-caption">
+    {demo_chapters(record, video)}
+    {eyebrow}
     <h3>{escape(clip['title'])}</h3>
-    <p>{escape(clip['description'])}</p>
-    <p class="native-demo-fixture">Sample content and guest readings: {escape(record['fixture_label'])}</p>
+    <p id="{clip['id']}-summary">{escape(clip['description'])}</p>
+    <p class="native-demo-fixture">{escape(record['fixture_label'])}</p>
     <p class="native-demo-duration">{record['duration_seconds']:.1f} seconds · {record['width']}×{record['height']} · Captured {escape(record['capture_date'])} · Components {escape(versions['components']['version'])}</p>
     <ol class="native-demo-steps">{steps}</ol>
     <p class="native-demo-links"><span>Setup:</span> {setup_links} <span class="native-demo-provenance">· <a class="native-demo-download" href="{escape(video, quote=True)}">Open or download MP4</a> · <a href="{BASE}assets/provenance.json">Media provenance</a> · <a href="{escape(receipt_link, quote=True)}">Capture receipt</a></span></p>
@@ -987,8 +1081,10 @@ def render_markdown(source):
     if source == "docs/setup.md":
         body = body.replace(f'<a href="{BASE}setup/agent/">Set up with an agent</a>',
                             f'<a class="button" href="{BASE}setup/agent/">Set up with an agent</a>', 1)
-    replacements = {"workbench": partial("workbench.html"), "architecture": partial("architecture.html"), "snapshot": snapshot(), "panel-desktop": desktop_panel(), "agent-desktop": desktop_agent(), "overview": partial("identity-overview.html"), "gallery": identity_gallery(), "palette": identity_palette(), "typography": identity_typography(), "contrast": contrast_html()}
-    replacements.update({f"demo-{name}": demo(name) for name in DEMO_CLIPS})
+    replacements = {"workbench": workbench(), "architecture": partial("architecture.html"), "snapshot": snapshot(), "panel-desktop": desktop_panel(), "agent-desktop": desktop_agent(), "overview": partial("identity-overview.html"), "gallery": identity_gallery(), "palette": identity_palette(), "typography": identity_typography(), "contrast": contrast_html()}
+    # Archive clips verify their source records when rendered. Skip that work on unrelated pages.
+    replacements.update({name: demo(name.removeprefix("demo-"))
+                         for name in enhancements.values() if name.startswith("demo-")})
     for key, name in enhancements.items():
         if name != "keys":
             body = body.replace(f"<p>{key}</p>", replacements[name])
@@ -1190,7 +1286,7 @@ def build(output, portable=False):
         if name in {"assets/style.css", "assets/site.js", "assets/contrast.css", "assets/contrast.js", "assets/favicon.svg"}:
             source = ROOT / "site" / Path(name).name
         shutil.copyfile(source, target)
-    home = partial("home.html").replace("@@WORKBENCH@@", partial("workbench.html"))
+    home = partial("home.html").replace("@@WORKBENCH@@", workbench())
     (output / "index.html").write_text(shell("", "A desktop for the way I work", "Bryan's personal Niri desktop. Chrome, terminals, coding agents, and small integrations, with a tour and practical setup guides.", home))
     for route, (source, description) in PAGES.items():
         title, body = render_markdown(source)

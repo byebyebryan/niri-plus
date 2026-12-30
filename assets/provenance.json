@@ -745,6 +745,79 @@
       "video_profile": "High",
       "pixel_format": "yuv420p",
       "capture_utc": "2026-11-07T22:31:44.848948+00:00"
+    },
+    {
+      "path": "assets/workflow-browser-daily-800.png",
+      "sha256": "20668fb9de5faba52d0c4c3c50c7d9e9dd2f74cd92284f517225a727c2148397",
+      "source": "Independent unedited grim capture of the entire private Wayland output during the daily controls recording.",
+      "license": "MIT",
+      "description": "The Rofi controls guide in Chrome beside a clean checkout of the public Niri Plus repository in Kitty.",
+      "capture_date": "2026-12-30",
+      "capture_label": "Nested Niri session with sample devices",
+      "capture_receipt_path": "docs/planning/daily-controls-capture-20261230.md",
+      "capture_utc": "2026-12-30T12:02:21.115730+00:00",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "path": "assets/workflow-terminal-daily-800.png",
+      "sha256": "51cab3a7d194929cfa048538933720abddaee422c977d87ac66602311f50e8ed",
+      "source": "Independent unedited grim capture of the entire private Wayland output during the daily controls recording.",
+      "license": "MIT",
+      "description": "The public checkout identifies its release and checks its component exports beside the guide.",
+      "capture_date": "2026-12-30",
+      "capture_label": "Nested Niri session with sample devices",
+      "capture_receipt_path": "docs/planning/daily-controls-capture-20261230.md",
+      "capture_utc": "2026-12-30T12:02:28.279785+00:00",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "path": "assets/workflow-controls-daily-800.png",
+      "sha256": "3573b5b6158c415c5dc7e9173d76f66de702b033071a3f6a292bb41d07f749bc",
+      "source": "Independent unedited grim capture of the entire private Wayland output during the daily controls recording.",
+      "license": "MIT",
+      "description": "System in Rofi with sample network, Bluetooth, audio, display and power readings.",
+      "capture_date": "2026-12-30",
+      "capture_label": "Nested Niri session with sample devices",
+      "capture_receipt_path": "docs/planning/daily-controls-capture-20261230.md",
+      "capture_utc": "2026-12-30T12:02:33.992022+00:00",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "path": "assets/demo-daily-controls-800.png",
+      "sha256": "54ae71590ce48d0e9aee092ecd03ec2899bff3ae498e0697a34852528c983d6d",
+      "source": "Independent unedited grim capture of the entire private Wayland output during the daily controls recording.",
+      "license": "MIT",
+      "description": "Searching System for \u201ckeep screen on\u201d selects Power. All device readings are samples.",
+      "capture_date": "2026-12-30",
+      "capture_label": "Nested Niri session with sample devices",
+      "capture_receipt_path": "docs/planning/daily-controls-capture-20261230.md",
+      "capture_utc": "2026-12-30T12:02:37.932391+00:00",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "path": "assets/demo-daily-controls-800.mp4",
+      "sha256": "f1e4ad270027f2758b747a57201fc33a109b4ec8904178fc578f47353639ed74",
+      "source": "Continuous native recording of a private nested Niri compositor. The full output was captured at 30 fps with FFmpeg.",
+      "license": "MIT",
+      "description": "The public controls guide and Git checkout beside six real Rofi pickers with simulated settings and devices.",
+      "capture_date": "2026-12-30",
+      "capture_label": "Nested Niri session with sample devices",
+      "capture_receipt_path": "docs/planning/daily-controls-capture-20261230.md",
+      "capture_utc": "2026-12-30T12:02:20.665454+00:00",
+      "duration_seconds": 80.566667,
+      "frame_count": 2417,
+      "container_frame_count": 2417,
+      "average_frame_rate": "30/1",
+      "video_codec": "h264",
+      "video_profile": "High",
+      "pixel_format": "yuv420p",
+      "source_capture_sha256": "f1e4ad270027f2758b747a57201fc33a109b4ec8904178fc578f47353639ed74",
+      "width": 1280,
+      "height": 800
     }
   ],
   "desktop_demos": {
@@ -2223,6 +2296,124 @@
           "status": "passed",
           "scope": "Native full-frame stills and representative encoded frames; human playback remains separate."
         }
+      },
+      {
+        "id": "daily-controls-800",
+        "video": "assets/demo-daily-controls-800.mp4",
+        "poster": "assets/demo-daily-controls-800.png",
+        "width": 1280,
+        "height": 800,
+        "duration_seconds": 80.566667,
+        "frame_count": 2417,
+        "container_frame_count": 2417,
+        "average_frame_rate": "30/1",
+        "video_codec": "h264",
+        "video_profile": "High",
+        "pixel_format": "yuv420p",
+        "source_capture_sha256": "f1e4ad270027f2758b747a57201fc33a109b4ec8904178fc578f47353639ed74",
+        "color_range": "tv",
+        "audio": "none",
+        "capture_label": "Nested Niri session with sample devices",
+        "capture_date": "2026-12-30",
+        "capture_receipt_path": "docs/planning/daily-controls-capture-20261230.md",
+        "capture_started_utc": "2026-12-30T12:02:20.665454+00:00",
+        "capture_ended_utc": "2026-12-30T12:03:41.366622+00:00",
+        "source_capture_bytes": 4870457,
+        "source_captures": null,
+        "reuse_reason": null,
+        "poster_source": {
+          "path": "assets/demo-daily-controls-800.png",
+          "sha256": "54ae71590ce48d0e9aee092ecd03ec2899bff3ae498e0697a34852528c983d6d",
+          "capture_utc": "2026-12-30T12:02:37.932391+00:00",
+          "method": "Full, unedited grim PNG during the System task search."
+        },
+        "fixture_label": "Rofi uses the published 0.13.1 menus. Devices, status hints and changes are simulated. Apps lists just the six controls.",
+        "processing_notes": [
+          "Continuous 1280\u00d7800 capture of the full nested Niri window on a private X server. The clients use Wayland at scale 1. Chrome uses 125% zoom.",
+          "FFmpeg encoded the original capture directly to a silent fast-start H.264 MP4 at 30 fps. No cropping, overlays, edits or speed changes.",
+          "All 28 checked moments matched the corresponding independent native stills with SSIM above 0.99."
+        ],
+        "source_versions": {
+          "components": {
+            "version": "0.13.1",
+            "api_version": 1,
+            "source_commit": "611974496e9a974c19fcbcf168f0bdd3f85a63a7",
+            "archive_url": "https://github.com/byebyebryan/niri-plus/releases/download/components-v0.13.1/niri-plus-components-0.13.1.tar.gz",
+            "archive_sha256": "b8e10748b83e651837fa08777a3a9d9813651f770ccd1488f25554e8c5d98c11",
+            "manifest_sha256": "c29785bb034ae53d45909349a2d20115c232141e6b33d31f00165388ae7d9b6b"
+          },
+          "identity": {
+            "path": "design/history/neutral-slate-sidebar.json",
+            "source_commit": "611974496e9a974c19fcbcf168f0bdd3f85a63a7",
+            "sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e"
+          },
+          "software": {
+            "google-chrome": "159.0.8154.112-1",
+            "niri": "26.04-2",
+            "rofi": "2.1.2-1",
+            "kitty": "0.51.1-1",
+            "zsh": "5.9.3-1",
+            "ffmpeg": "2:9.1-4",
+            "grim": "1.5.0-2",
+            "xorg-server-xvfb": "26.1.0-4"
+          },
+          "public_source_commit": "89586c45cd4d50ef20938e7b72e173826b76ca78",
+          "browser_content": {
+            "url": "http://127.0.0.1:35779/recipes/rofi-controls/",
+            "title": "Direct Rofi controls \u2014 Niri Plus",
+            "source_commit": "89586c45cd4d50ef20938e7b72e173826b76ca78",
+            "served_html_sha256": "162b949c1db8122517fc0221c13011775e44f2746eafa3d92d2ee88fd3219946",
+            "served_html_bytes": 37686,
+            "account_state": "Temporary local profile with no signed-in account.",
+            "browser_zoom_percent": 125,
+            "compositor_scale": 1
+          },
+          "git_sample": {
+            "remote": "https://github.com/byebyebryan/niri-plus.git",
+            "commit": "89586c45cd4d50ef20938e7b72e173826b76ca78",
+            "branch": "main",
+            "working_tree": "clean"
+          }
+        },
+        "full_decode": "passed",
+        "blackdetect": "d=0.20 pix_th=0.10 pic_th=0.999, no intervals",
+        "agent_review": "passed, checked the native frames, encoded scenes and menu callbacks",
+        "automated_review": "passed",
+        "human_review": "pending",
+        "chapters": [
+          {
+            "seconds": 0,
+            "title": "Desktop"
+          },
+          {
+            "seconds": 11,
+            "title": "Apps"
+          },
+          {
+            "seconds": 14,
+            "title": "System"
+          },
+          {
+            "seconds": 20,
+            "title": "Power"
+          },
+          {
+            "seconds": 34,
+            "title": "Audio"
+          },
+          {
+            "seconds": 49,
+            "title": "Wi-Fi"
+          },
+          {
+            "seconds": 57,
+            "title": "Bluetooth"
+          },
+          {
+            "seconds": 71,
+            "title": "Display"
+          }
+        ]
       }
     ],
     "capture_receipt_path": "docs/planning/desktop-demonstration-receipt.md"
@@ -2275,41 +2466,42 @@
   },
   "desktop_walkthrough": {
     "type": "native captured frames",
-    "description": "Independent native current-sidebar stills; public homepage source main4672016, current desktop components0.4.3 and SwayNC17.",
-    "related_video": "assets/demo-desktop-sidebar-800.mp4",
-    "components_version": "0.4.3",
+    "description": "Browse, Build and Controls show the 0.13.1 menus and guide in an isolated Niri session with sample devices. Check retains the 0.4.3 staged Arch guest and its own recording.",
     "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e",
-    "capture_date": "2026-11-07",
     "width": 1280,
     "height": 800,
     "scenes": [
       {
         "id": "browser",
-        "image": "assets/workflow-browser-sidebar-800.png",
-        "capture_utc": "2026-11-07T22:31:12.372760+00:00",
+        "image": "assets/workflow-browser-daily-800.png",
+        "capture_utc": "2026-12-30T12:02:21.115730+00:00",
+        "clip_id": "daily-controls-800",
         "watch_from_seconds": 0
       },
       {
         "id": "terminal",
-        "image": "assets/workflow-terminal-sidebar-800.png",
-        "capture_utc": "2026-11-07T22:31:17.311605+00:00",
-        "watch_from_seconds": 6
+        "image": "assets/workflow-terminal-daily-800.png",
+        "capture_utc": "2026-12-30T12:02:28.279785+00:00",
+        "clip_id": "daily-controls-800",
+        "watch_from_seconds": 8
       },
       {
         "id": "panel",
         "image": "assets/workflow-panel-sidebar-800.png",
         "capture_utc": "2026-11-07T22:31:22.713704+00:00",
-        "watch_from_seconds": 11
+        "watch_from_seconds": 11,
+        "clip_id": "desktop-sidebar-800"
       },
       {
         "id": "controls",
-        "image": "assets/workflow-controls-sidebar-800.png",
-        "capture_utc": "2026-11-07T22:31:39.437765+00:00",
-        "watch_from_seconds": 29
+        "image": "assets/workflow-controls-daily-800.png",
+        "capture_utc": "2026-12-30T12:02:33.992022+00:00",
+        "clip_id": "daily-controls-800",
+        "watch_from_seconds": 14
       }
     ],
-    "processing": "Unedited native grim PNG bytes at the full 1280x800 output and compositor scale 1; Chrome page zoom is 125%. Each image is an independent capture made during the continuous overview, not a decoded video frame.",
-    "agent_review": "passed; primary reviewed the native stills and representative encoded watch-point frames",
+    "processing": "Full native PNGs captured separately from the video stream. Each watch link uses the matching recording and a checked time in seconds.",
+    "agent_review": "passed, checked all four scenes against the corresponding encoded frames",
     "human_review": "pending",
     "presentation": {
       "default_view": "full desktop",
@@ -2350,6 +2542,49 @@
           "image": "assets/workflow-controls-site-800.png",
           "capture_utc": "2026-10-31T02:52:53.653573+00:00",
           "watch_from_seconds": 50
+        }
+      ],
+      "processing": "Unedited native grim PNG bytes at the full 1280x800 output and compositor scale 1; Chrome page zoom is 125%. Each image is an independent capture made during the continuous overview, not a decoded video frame.",
+      "agent_review": "passed; primary reviewed the native stills and representative encoded watch-point frames",
+      "human_review": "pending",
+      "presentation": {
+        "default_view": "full desktop",
+        "method": "Uncropped source image at its native aspect ratio; linked original at full resolution."
+      }
+    },
+    {
+      "type": "native captured frames",
+      "description": "Independent native current-sidebar stills; public homepage source main4672016, current desktop components0.4.3 and SwayNC17.",
+      "related_video": "assets/demo-desktop-sidebar-800.mp4",
+      "components_version": "0.4.3",
+      "identity_sha256": "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e",
+      "capture_date": "2026-11-07",
+      "width": 1280,
+      "height": 800,
+      "scenes": [
+        {
+          "id": "browser",
+          "image": "assets/workflow-browser-sidebar-800.png",
+          "capture_utc": "2026-11-07T22:31:12.372760+00:00",
+          "watch_from_seconds": 0
+        },
+        {
+          "id": "terminal",
+          "image": "assets/workflow-terminal-sidebar-800.png",
+          "capture_utc": "2026-11-07T22:31:17.311605+00:00",
+          "watch_from_seconds": 6
+        },
+        {
+          "id": "panel",
+          "image": "assets/workflow-panel-sidebar-800.png",
+          "capture_utc": "2026-11-07T22:31:22.713704+00:00",
+          "watch_from_seconds": 11
+        },
+        {
+          "id": "controls",
+          "image": "assets/workflow-controls-sidebar-800.png",
+          "capture_utc": "2026-11-07T22:31:39.437765+00:00",
+          "watch_from_seconds": 29
         }
       ],
       "processing": "Unedited native grim PNG bytes at the full 1280x800 output and compositor scale 1; Chrome page zoom is 125%. Each image is an independent capture made during the continuous overview, not a decoded video frame.",

@@ -50,6 +50,16 @@ def demo_provenance_fixture():
             "human_review": "pending",
             **({"additional_source_versions": {"swaync": dict(swaync_pin)}} if swaync_pin else {}),
         })
+        if name == "daily-controls-800":
+            clips[-1].update({
+                "capture_label": "Nested Niri session with sample devices",
+                "capture_receipt_path": "docs/planning/daily-controls-capture-20261230.md",
+                "source_versions": {
+                    "components": builder.component_releases()["0.13.1"],
+                    "identity": {"path": "design/identity.json", "sha256": identity_hash},
+                },
+                "chapters": [{"seconds": 0, "title": "Desktop"}, {"seconds": 14, "title": "System"}],
+            })
     return {
         "files": files,
         "desktop_demos": {
@@ -91,6 +101,7 @@ class BuildContracts(unittest.TestCase):
                 "docs/planning/capture-refresh-git-800-receipt.md",
                 "docs/planning/capture-refresh-site-800-receipt.md",
                 "docs/planning/agent-plus-800-receipt.md",
+                "docs/planning/daily-controls-capture-20261230.md",
                 "docs/planning/desktop-demonstration-receipt.md",
                 "docs/planning/desktop-away-integration.md",
                 "docs/planning/rofi-controls-implementation-receipt.md",
@@ -102,7 +113,12 @@ class BuildContracts(unittest.TestCase):
         self.assertTrue((self.output / "tools/vm/desktop/wlr-compat/README.md").is_file())
         self.assertFalse((self.output / "AGENTS.md").exists())
         self.assertIn("I love terminal life", (ROOT / "docs/story.md").read_text())
-        self.assertIn("Captured Arch reference", (self.output / "index.html").read_text())
+        home = (self.output / "index.html").read_text()
+        self.assertIn("Components 0.13.1 with sample devices", home)
+        self.assertIn('href="/niri-plus/tour/#demo-daily-controls-800"', home)
+        self.assertIn('href="/niri-plus/assets/demo-daily-controls-800.mp4#t=14"', home)
+        self.assertIn('href="/niri-plus/assets/demo-desktop-sidebar-800.mp4#t=11"', home)
+        self.assertNotIn("@@", home)
         self.assertIn('href="/niri-plus/tour/#native-reference-demo"', (self.output / "index.html").read_text())
         for page in self.output.rglob("*.html"):
             self.assertNotIn("https://github.com/byebyebryan/dotfiles", page.read_text())
@@ -288,6 +304,42 @@ class BuildContracts(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "exact fork and recipe source tuple"):
                     builder.validate_desktop_demo_manifest(manifest)
 
+    def test_daily_recording_needs_its_own_source_and_ordered_chapters(self):
+        for field, bad, message in (
+            ("capture_label", "Staged Arch Linux guest", "sample session"),
+            ("capture_receipt_path", "docs/planning/desktop-800-receipt.md", "sample session"),
+            ("source_versions", demo_provenance_fixture()["desktop_demos"]["source_versions"], "sample session"),
+            ("chapters", [], "chapters"),
+            ("chapters", [{"seconds": 1, "title": "Late"}], "chapter"),
+            ("chapters", [{"seconds": False, "title": "Bool"}], "chapter"),
+            ("chapters", [None], "chapter"),
+            ("chapters", [{"seconds": 0, "title": "Start"}, {"seconds": 0, "title": "Again"}], "chapter"),
+            ("chapters", [{"seconds": 0, "title": "Start"}, {"seconds": 81, "title": "Beyond"}], "chapter"),
+            ("chapters", [{"seconds": 0, "title": " "}], "chapter"),
+        ):
+            with self.subTest(field=field, value=bad):
+                manifest = demo_provenance_fixture()
+                clip = next(c for c in manifest["desktop_demos"]["clips"] if c["id"] == "daily-controls-800")
+                clip[field] = bad
+                with self.assertRaisesRegex(ValueError, message):
+                    builder.validate_desktop_demo_manifest(manifest)
+
+    def test_workflow_scene_rejects_a_mismatched_still_recording_or_time(self):
+        provenance = json.loads((ROOT / "assets/provenance.json").read_text())
+        records = {item["path"]: item for item in provenance["files"]}
+        clips = {clip["id"]: clip for clip in provenance["desktop_demos"]["clips"]}
+        scenes = provenance["desktop_walkthrough"]["scenes"]
+        for field, bad in (
+            ("clip_id", "desktop-sidebar-800"),
+            ("image", scenes[1]["image"]),
+            ("capture_utc", scenes[1]["capture_utc"]),
+            ("watch_from_seconds", -1),
+            ("watch_from_seconds", True),
+            ("watch_from_seconds", 81),
+        ):
+            with self.subTest(field=field, value=bad), self.assertRaisesRegex(ValueError, "workflow scene"):
+                builder.validate_workflow_scenes([dict(scenes[0], **{field: bad}), *scenes[1:]], clips, records)
+
     def test_reused_terminal_pilot_assets_match_their_source_receipt(self):
         provenance = builder.desktop_demo_provenance()
         clip = next(item for item in provenance["clips"] if item["id"] == "terminal")
@@ -379,9 +431,17 @@ class BuildContracts(unittest.TestCase):
         self.assertEqual(tour.count('class="native-demo-download"'), 2)
         self.assertEqual(tour.count("Open or download MP4"), 2)
         archive = (self.output / "tour/earlier/index.html").read_text()
-        self.assertEqual(archive.count("<video "), 12)
+        self.assertEqual(archive.count("<video "), 13)
         self.assertIn('data-native-demo="desktop-sidebar-800"', tour)
-        self.assertIn('data-native-demo="controls-sidebar-800"', tour)
+        self.assertIn('data-native-demo="daily-controls-800"', tour)
+        self.assertNotIn('data-native-demo="controls-sidebar-800"', tour)
+        self.assertIn('data-native-demo="controls-sidebar-800"', archive)
+        self.assertIn('Nested Niri session with sample devices', tour)
+        self.assertIn('Components 0.13.1', tour)
+        self.assertIn('Cancel the switch to Headphones', tour)
+        self.assertIn('The devices and changes are simulated', " ".join(
+            (self.output / "recipes/rofi-controls/index.html").read_text().split()
+        ))
         self.assertNotIn('data-native-demo="desktop-git-800"', tour)
         self.assertNotIn('data-native-demo="controls-git-800"', tour)
         self.assertIn('data-native-demo="desktop-git-800"', archive)
@@ -405,7 +465,7 @@ class BuildContracts(unittest.TestCase):
         self.assertIn("Inspect two separate notifications from one sample app", tour_text)
         self.assertIn("toggle Do Not Disturb and restore it", tour_text)
         self.assertIn("Close and reopen the panel", tour_text)
-        self.assertIn("Open Audio and inspect the default virtual devices and Details", tour_text)
+        self.assertIn("Open Audio and inspect the default virtual devices and Details", " ".join(archive.split()))
         self.assertNotIn("Adjust the virtual output volume", tour_text)
         self.assertIn("Adjust the virtual output volume and mute state", " ".join(archive.split()))
         self.assertIn("Media provenance", tour)
@@ -419,7 +479,7 @@ class BuildContracts(unittest.TestCase):
         self.assertIn('src="/niri-plus/assets/arch-reference/desktop-sidebar-800.png"', design)
         self.assertIn('href="/niri-plus/tour/#native-reference-demo"', design)
         provenance = json.loads((self.output / "assets/provenance.json").read_text())
-        self.assertEqual(len(provenance["desktop_demos"]["clips"]), 14)
+        self.assertEqual(len(provenance["desktop_demos"]["clips"]), 15)
         self.assertTrue(all(item["human_review"] == "pending" for item in provenance["desktop_demos"]["clips"]))
         self.assertTrue(all(item["automated_review"] == "passed" for item in provenance["desktop_demos"]["clips"]))
         sharing = provenance["desktop_demos"]["separate_guest_checks"][0]
@@ -430,7 +490,10 @@ class BuildContracts(unittest.TestCase):
         self.assertEqual(len(overview["source_captures"]), 3)
         for path in builder.DEMO_ASSETS:
             self.assertTrue((self.output / path).is_file(), path)
-        current_paths = {
+        # Freeze the November record with its original four scenes even though
+        # only the SwayNC still is used in the current workflow explorer.
+        november_walkthrough = provenance["desktop_walkthrough_history"][-1]
+        november_paths = {
             "desktop-sidebar-800": (
                 "assets/demo-desktop-sidebar-800.mp4",
                 "assets/demo-desktop-sidebar-800.png",
@@ -440,14 +503,14 @@ class BuildContracts(unittest.TestCase):
                 "assets/demo-controls-sidebar-800.png",
             ),
         }
-        current = {
+        november = {
             clip["id"]: clip for clip in provenance["desktop_demos"]["clips"]
-            if clip["id"] in current_paths
+            if clip["id"] in november_paths
         }
-        self.assertEqual(set(current), set(current_paths))
+        self.assertEqual(set(november), set(november_paths))
         file_records = {item["path"]: item for item in provenance["files"]}
-        for clip_id, clip in current.items():
-            self.assertEqual((clip["video"], clip["poster"]), current_paths[clip_id])
+        for clip_id, clip in november.items():
+            self.assertEqual((clip["video"], clip["poster"]), november_paths[clip_id])
             self.assertEqual((clip["width"], clip["height"]), (1280, 800))
             browser = clip["source_versions"]["browser_content"]
             self.assertEqual(browser["url"], "http://127.0.0.1:8766/")
@@ -463,7 +526,7 @@ class BuildContracts(unittest.TestCase):
             self.assertEqual(clip["source_versions"]["identity"]["sha256"], "c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e")
             self.assertEqual(clip["source_versions"]["git_sample"]["working_tree"], "clean")
             self.assertNotRegex(json.dumps(clip).lower(), r"\bstory\b|/story/")
-        for clip_id, clip in current.items():
+        for clip_id, clip in november.items():
             self.assertGreater(clip["duration_seconds"], 0)
             self.assertGreater(clip["frame_count"], 0)
             self.assertGreaterEqual(clip["container_frame_count"], clip["frame_count"])
@@ -471,31 +534,31 @@ class BuildContracts(unittest.TestCase):
             self.assertEqual(clip["full_decode"], "passed")
             self.assertTrue(clip["blackdetect"].startswith("passed;"))
             self.assertIn("no intervals", clip["blackdetect"])
-        self.assertEqual(current["desktop-sidebar-800"]["additional_source_versions"]["swaync"]["version"], "0.12.6-17")
+        self.assertEqual(november["desktop-sidebar-800"]["additional_source_versions"]["swaync"]["version"], "0.12.6-17")
         self.assertEqual(
             next(item for item in provenance["desktop_demos"]["clips"] if item["id"] == "desktop-site-800")
             ["additional_source_versions"]["swaync"]["version"],
             "0.12.6-15",
         )
 
-        current_file_paths = {
-            *(path for clip in current.values() for path in (clip["video"], clip["poster"])),
-            *(scene["image"] for scene in provenance["desktop_walkthrough"]["scenes"]),
+        november_file_paths = {
+            *(path for clip in november.values() for path in (clip["video"], clip["poster"])),
+            *(scene["image"] for scene in november_walkthrough["scenes"]),
             "assets/arch-reference/desktop-sidebar-800.png",
         }
-        self.assertEqual(len(current_file_paths), 9)
-        expected_current_licenses = {
+        self.assertEqual(len(november_file_paths), 9)
+        expected_november_licenses = {
             "assets/demo-desktop-sidebar-800.mp4": "GPL-3.0-only",
             "assets/demo-desktop-sidebar-800.png": "MIT",
             "assets/workflow-panel-sidebar-800.png": "GPL-3.0-only",
         }
-        for media_path in current_file_paths:
+        for media_path in november_file_paths:
             record = file_records[media_path]
             self.assertNotRegex(json.dumps(record).lower(), r"\bstory\b|/story/")
-            current_asset = self.output / media_path
-            self.assertTrue(current_asset.is_file(), media_path)
-            self.assertEqual(hashlib.sha256(current_asset.read_bytes()).hexdigest(), record["sha256"], media_path)
-            self.assertEqual(record["license"], expected_current_licenses.get(media_path, "MIT"), media_path)
+            november_asset = self.output / media_path
+            self.assertTrue(november_asset.is_file(), media_path)
+            self.assertEqual(hashlib.sha256(november_asset.read_bytes()).hexdigest(), record["sha256"], media_path)
+            self.assertEqual(record["license"], expected_november_licenses.get(media_path, "MIT"), media_path)
 
         agent_record = file_records["assets/agent-plus-site-800.png"]
         agent = agent_record["agent_plus_source"]
@@ -504,39 +567,52 @@ class BuildContracts(unittest.TestCase):
         self.assertIn("documentation sample", agent["method"])
         self.assertIn("full Agent Plus runtime is not installed or exercised", agent_record["processing"])
 
-        # Freeze all twelve pre-sync clips and all 49 original asset records,
-        # including workflow/AgentPlus stills, then verify every retained byte.
-        current_ids = {"desktop-sidebar-800", "controls-sidebar-800"}
+        # Keep every media record from 89586c4 and check the retained files byte for byte.
+        daily_media = {
+            "assets/demo-daily-controls-800.mp4", "assets/demo-daily-controls-800.png",
+            "assets/workflow-browser-daily-800.png", "assets/workflow-terminal-daily-800.png",
+            "assets/workflow-controls-daily-800.png",
+        }
+        for asset in daily_media:
+            data = (self.output / asset).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), file_records[asset]["sha256"])
+            self.assertEqual(file_records[asset]["license"], "MIT")
         old_clips = sorted(
-            (item for item in provenance["desktop_demos"]["clips"] if item["id"] not in current_ids),
+            (item for item in provenance["desktop_demos"]["clips"] if item["id"] != "daily-controls-800"),
             key=lambda item: item["id"],
         )
         old_file_records = sorted(
-            (item for item in provenance["files"] if item["path"] not in current_file_paths),
+            (item for item in provenance["files"] if item["path"] not in daily_media),
             key=lambda item: item["path"],
         )
-        self.assertEqual(len(old_clips), 12)
-        self.assertEqual(len(old_file_records), 49)
+        self.assertEqual(len(old_clips), 14)
+        self.assertEqual(len(old_file_records), 58)
         for record in old_file_records:
             source = self.output / record["path"]
             self.assertTrue(source.is_file(), record["path"])
             self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), record["sha256"], record["path"])
-        preserved_records = {"clips": old_clips, "files": old_file_records}
+        preserved_records = {"clips": old_clips, "files": old_file_records, "walkthrough": november_walkthrough}
         canonical = json.dumps(
             preserved_records, sort_keys=True, separators=(",", ":")
         ).encode()
         self.assertEqual(
             hashlib.sha256(canonical).hexdigest(),
-            "17634b24166c96b55d1eda9edab48e19cbe2babaa69d1cb124b3e33f7e9664e8",
+            "d3bffa15d9dc9cc741dc80ff58f75573c7bf0efb4a5eaa79ca1f8d7ac86e480e",
         )
         self.assertEqual(
-            provenance["desktop_walkthrough"]["related_video"],
+            november_walkthrough["related_video"],
             "assets/demo-desktop-sidebar-800.mp4",
         )
         self.assertEqual(
-            {scene["image"] for scene in provenance["desktop_walkthrough"]["scenes"]},
+            {scene["image"] for scene in november_walkthrough["scenes"]},
             {"assets/workflow-browser-sidebar-800.png", "assets/workflow-terminal-sidebar-800.png",
              "assets/workflow-panel-sidebar-800.png", "assets/workflow-controls-sidebar-800.png"},
+        )
+        self.assertEqual(
+            [(row["id"], row["clip_id"], row["watch_from_seconds"])
+             for row in provenance["desktop_walkthrough"]["scenes"]],
+            [("browser", "daily-controls-800", 0), ("terminal", "daily-controls-800", 8),
+             ("panel", "desktop-sidebar-800", 11), ("controls", "daily-controls-800", 14)],
         )
         current_pages = [
             self.output / "index.html",
@@ -800,6 +876,10 @@ class BuildContracts(unittest.TestCase):
         self.assertIn('href="../recipes/appearance/"', text)
         self.assertIn('href="https://dev.byebyebryan.com/niri-plus/design/"', text)
         tour = (self.output / "tour/index.html").read_text()
+        self.assertIn('poster="../assets/demo-daily-controls-800.png"', tour)
+        self.assertIn('src="../assets/demo-daily-controls-800.mp4"', tour)
+        self.assertIn('href="../assets/demo-daily-controls-800.mp4#t=34"', tour)
+        self.assertIn('href="../docs/planning/daily-controls-capture-20261230.md"', tour)
         self.assertIn('poster="../assets/demo-desktop-sidebar-800.png"', tour)
         self.assertIn('src="../assets/demo-desktop-sidebar-800.mp4"', tour)
         self.assertIn('href="../assets/demo-desktop-sidebar-800.mp4"', tour)

@@ -41,6 +41,32 @@ document.querySelectorAll("[data-workbench]").forEach((workbench) => {
   });
 });
 
+// Each chapter is also a plain MP4 time link for new tabs and static readers.
+document.querySelectorAll(".demo-chapters").forEach((nav) => {
+  const video = nav.closest("figure").querySelector("video");
+  const links = [...nav.querySelectorAll("a[data-start]")];
+  let active;
+  const highlight = () => {
+    const current = links.findLast((link) => Number(link.dataset.start) <= video.currentTime);
+    if (active === current) return;
+    active?.removeAttribute("aria-current");
+    current?.setAttribute("aria-current", "time");
+    active = current;
+  };
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (video.error || video.networkState === video.NETWORK_NO_SOURCE) return;
+      event.preventDefault();
+      video.currentTime = Number(link.dataset.start);
+      video.play().catch(() => { /* Native controls remain available if playback is blocked. */ });
+      video.scrollIntoView({ block: "nearest" });
+    });
+  }
+  video.addEventListener("timeupdate", highlight);
+  video.addEventListener("seeked", highlight);
+});
+
 const search = document.querySelector("[data-key-search]");
 if (search) {
   const input = search.querySelector("input");

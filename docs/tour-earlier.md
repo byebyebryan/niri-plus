@@ -1,15 +1,26 @@
 # Earlier desktop recordings
 
-These staged Arch recordings retain their original resolutions, source pins,
-capture dates and media bytes. The archive retains twelve earlier videos,
-including superseded 800p takes and the earlier 1080p recordings. Return to the
-[current desktop overview](tour.md#native-reference-demo).
+These thirteen recordings show earlier versions of the staged Arch desktop.
+Each keeps its original resolution, date, source versions and media files.
+Return to the [daily controls demo](tour.md#device-controls) or the
+[November sidebar recording](tour.md#native-reference-demo).
+
+## Audio and Network in the November Arch guest
+
+This 0.4.3 recording shows the guest’s virtual audio devices and Ethernet
+connection. Its audio notice is outdated. Active streams can follow a new
+default. The [0.13.1 demo](tour.md#device-controls) shows the review step.
+
+<!-- niri-plus:demo-controls-sidebar-800 -->
+[Watch the 0.4.3 Audio and Network recording](../assets/demo-controls-sidebar-800.mp4).
+Inspect the default devices and the guest’s Ethernet address.
+<!-- /niri-plus:demo-controls-sidebar-800 -->
 
 ## Previous homepage captures with the split dashboard
 
 These two 2026-10-31 native 800p recordings retain components 0.4.1 and SwayNC15.
-They show the previous split status boxes; the current Tour uses the unified
-translucent sidebar. Their source pins, dates, receipts and media bytes are unchanged.
+They show the split status boxes that preceded the unified sidebar in the
+[November recording](tour.md#native-reference-demo).
 
 <!-- niri-plus:demo-desktop-site-800 -->
 Browser/files, terminal, the former dashboard, clipboard and Audio on demand.
@@ -39,8 +50,8 @@ Inspect and adjust virtual audio, restore its state, and inspect Ethernet.
 ## Superseded Git documentation 800p captures
 
 These two earlier 1280×800 takes show the official Git documentation mirror in
-Chrome beside the public sample project. They remain with their original
-capture records and bytes; the current Tour uses the Niri Plus homepage.
+Chrome beside the public sample project. The [daily controls demo](tour.md#device-controls)
+shows the Niri Plus controls guide beside the project checkout.
 
 <!-- niri-plus:demo-desktop-git-800 -->
 Read the Git documentation beside the sample project, open a downloaded file,
@@ -53,9 +64,9 @@ Inspect Audio and Network controls beside the Git documentation and Kitty.
 
 ## Superseded Story-page 800p captures
 
-These two 1280×800 captures show the retired public Story page in Chrome. They
-are retained byte-for-byte with their original media records; the current Tour
-uses the Niri Plus homepage captures.
+These two 1280×800 captures show the retired public Story page in Chrome.
+The [November recording](tour.md#native-reference-demo) shows the homepage
+that replaced it in the examples.
 
 <!-- niri-plus:demo-desktop-800 -->
 The overview follows the browser, file, terminal, panel and clipboard sequence.

@@ -236,6 +236,25 @@ class AudioContracts(unittest.TestCase):
         self.assertFalse(result.target.state["muted"])
         self.assertEqual(self.peer.mutations[-1], ["set-source-mute", "microphone", "0"])
 
+    def test_quantization_never_hides_a_volume_step_in_the_wrong_direction(self):
+        channels = self.peer.sinks[0]["volume"]
+
+        def reversed_step(command, **kwargs):
+            answer = self.peer(command, **kwargs)
+            if command[2] == "set-sink-volume":
+                for value in channels.values():
+                    value["value"] = observed
+            return answer
+
+        self.backend = AudioBackend(runner=reversed_step, pactl="fixture-pactl")
+        for action, before, observed in (("volume-up", NORMAL_VOLUME - 2, NORMAL_VOLUME - 10),
+                                         ("volume-down", 3, 6)):
+            with self.subTest(action=action):
+                for value in channels.values():
+                    value["value"] = before
+                result = self.backend.execute(self.request(self.target("speakers"), action))
+                self.assertEqual(result.kind, ResultKind.ERROR)
+
     def test_old_server_or_reused_node_identity_cannot_operate(self):
         target = self.target("speakers")
         self.peer.info["cookie"] = "different-server"

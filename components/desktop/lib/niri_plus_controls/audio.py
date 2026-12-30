@@ -64,11 +64,16 @@ def default_action(direction: str) -> ActionSpec:
 
 
 def _volume_matches(before, requested, observed):
-    # Allow up to half a percentage point of native channel quantization. A
-    # clamped step may legitimately be unchanged, but a dropped write may not.
-    return (len(observed) == len(requested)
-            and (before == requested or observed != before)
-            and all(abs(a - b) <= NORMAL_VOLUME // 200 for a, b in zip(requested, observed)))
+    if not observed or len(observed) != len(requested):
+        return False
+    if before == requested:
+        return observed == before
+    # Near a limit the whole step can fit inside the half-point rounding
+    # allowance. The peak must still move in the requested direction.
+    peak = max(before)
+    if (max(requested) - peak) * (max(observed) - peak) <= 0:
+        return False
+    return all(abs(a - b) <= NORMAL_VOLUME // 200 for a, b in zip(requested, observed))
 
 
 def _playback(epoch, records, outputs):

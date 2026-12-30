@@ -891,6 +891,31 @@ def native_bluetooth_reconnect(xtest, env, temp, theme, appearance):
     finish_menu(process, trace, stderr, stream, xtest, env)
 
 
+def native_task_search(utility, xtest, env, temp, theme, appearance):
+    # Check the actual first filtered row. Presence in metadata alone does
+    # not detect a match on an unrelated status or on the word "Unmuted".
+    cases = {
+        Utility.SYSTEM: (("keep screen on", "power"), ("prevent idle suspend", "power"),
+                         ("power saver", "power"), ("suspend", "session"), ("screen", "display")),
+        Utility.POWER: (("battery", "display-device"), ("on battery", "current")),
+        Utility.DISPLAY: (("layout", "kanshi"),),
+        Utility.AUDIO: (("muted", "pw:device:usb-microphone:73"),
+                        ("unmuted", "pw:device:usb-speakers:71"),
+                        ("volume", "pw:device:usb-speakers:71")),
+    }
+    for query, expected in cases[utility]:
+        process, trace, stderr, stream, _ = start_menu(utility, temp, env, theme, appearance)
+        try:
+            xtest.type_text(query)
+            time.sleep(0.15)
+            item = key_callback(xtest, trace, retv=16, selected="next", process=process, stderr=stderr)
+            ref = (item.get("selected") or {}).get("ref") or {}
+            if ref.get("stable_id") != expected or item["backend_events"]:
+                raise RuntimeError(f"{utility.value} search for {query!r} expected {expected}, got {ref}")
+        finally:
+            finish_menu(process, trace, stderr, stream, xtest, env)
+
+
 def native_audio_adjustments(xtest, env, temp, theme, appearance):
     process, trace, stderr, stream, _ = start_menu(Utility.AUDIO, temp, env, theme, appearance)
 
@@ -919,7 +944,9 @@ def native_audio_adjustments(xtest, env, temp, theme, appearance):
         raise RuntimeError("Audio invocation did not start at inventory")
     xtest.tap("Return")
     wait_callback(trace, predicate=lambda item: item["state"]["page"] == "target", process=process, stderr_path=stderr)
-    cycle_twice("adjust")
+    adjust = key_callback(xtest, trace, retv=16, selected="next", process=process, stderr=stderr)
+    if adjust["selected"]["action"] != "details" or adjust["state"]["action_id"] != "adjust":
+        raise RuntimeError("Audio did not reach Adjust with one Tab from Details")
     xtest.tap("Return")
     wait_callback(trace, predicate=lambda item: item["state"]["page"] == "adjust", process=process, stderr_path=stderr)
     for expected in (50, 55, 60):
@@ -947,6 +974,34 @@ def native_audio_adjustments(xtest, env, temp, theme, appearance):
     finish_menu(process, trace, stderr, stream, xtest, env)
     if SENTINEL in trace.read_bytes():
         raise RuntimeError("Audio UI state unexpectedly contains the credential sentinel")
+
+    process, trace, stderr, stream, _ = start_menu(Utility.AUDIO, temp, env, theme, appearance)
+    xtest.type_text("headphones")
+    time.sleep(0.15)
+    leaf = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "target",
+                          process=process, stderr=stderr)
+    if leaf["state"]["action_id"] != "details":
+        raise RuntimeError("Opening Headphones selected a routing change")
+    # Check the highlighted row returned by Rofi, not just the requested one.
+    details = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "details",
+                             process=process, stderr=stderr)
+    if details["selected"]["action"] != "details" or details["backend_events"]:
+        raise RuntimeError("A filtered Audio result did not open Details safely")
+    press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "target",
+                   process=process, stderr=stderr)
+    xtest.tap("Down")
+    xtest.tap("Down")
+    review = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "confirm",
+                            process=process, stderr=stderr)
+    if (review["state"]["pending_action"] != "set-default" or review["backend_events"]
+            or not frame_contains(review, "Active playback") or not frame_contains(review, "Headphones")):
+        raise RuntimeError("Audio default review omitted its impact or target")
+    screenshot(env, temp, "audio-default-review")
+    cancelled = press_and_wait(xtest, trace, "Return", lambda item: item["state"]["page"] == "target",
+                               process=process, stderr=stderr)
+    if cancelled["selected"]["decision"] != "cancel" or cancelled["backend_events"]:
+        raise RuntimeError("Audio default review did not default to Cancel")
+    finish_menu(process, trace, stderr, stream, xtest, env)
 
     process, trace, stderr, stream, _ = start_menu(Utility.AUDIO, temp, env, theme, appearance)
     xtest.type_text("player")
@@ -1094,8 +1149,11 @@ def main():
                 native_forget(Utility.BLUETOOTH, xtest, env, temp, theme, appearance)
             if args.only in {"all", "audio"}:
                 native_audio_adjustments(xtest, env, temp, theme, appearance)
+                native_task_search(Utility.AUDIO, xtest, env, temp, theme, appearance)
             if args.only in {"all", "system"}:
                 native_system_controls(xtest, env, temp, theme, appearance)
+                for utility in (Utility.SYSTEM, Utility.POWER, Utility.DISPLAY):
+                    native_task_search(utility, xtest, env, temp, theme, appearance)
         finally:
             if xtest is not None:
                 xtest.close()

@@ -62,6 +62,15 @@ class PowerContracts(unittest.TestCase):
         self.peer.source["IsPresent"] = False
         self.assertIsNone(self.backend.target(target))
 
+    def test_battery_and_active_hold_precede_rows_that_only_mention_them(self):
+        self.backend.execute(self.request(self.screen, "hold-900"))
+        targets = self.backend.snapshot().targets
+        refs = [target.ref for target in targets]
+        self.assertLess(refs.index(TargetRef("battery", "display-device")),
+                        refs.index(TargetRef("idle-policy", "current")))
+        self.assertLess(refs.index(self.screen), refs.index(self.awake))
+        self.assertEqual(targets[refs.index(self.awake)].status, "Included")
+
     def test_missing_services_are_independent(self):
         def missing():
             raise Unavailable("absent")

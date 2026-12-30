@@ -170,6 +170,9 @@ def _idle_rows(owner, policy):
             state=dict(owner=owner, revision=policy["revision"], mode=mode),
         )
         rows.append((target, tuple(actions)))
+    # An included override can mention the active one in its description.
+    # Put the actual active choice ahead of such incidental matches.
+    rows.sort(key=lambda row: not row[0].active)
     rows.append((TargetSnapshot(
         TargetRef("idle-policy", "current"), "Idle policy", "Display " + monitor
         + " · Suspend " + suspend, Availability.AVAILABLE, revision, source,
@@ -194,18 +197,19 @@ class PowerBackend(SimpleBackend):
             rows.append((TargetSnapshot(TargetRef("power-profile", "platform"), "Power profile",
                                         "Check power-profiles-daemon", Availability.UNAVAILABLE,
                                         "absent", "Unavailable"), ()))
-        try:
-            rows.extend(_idle_rows(*self.peer.policy()))
-        except (Unavailable, KeyError, ValueError, TypeError):
-            rows.append((TargetSnapshot(TargetRef("idle-policy", "current"), "Keep awake",
-                                        "Requires the matching desktop-power idle service",
-                                        Availability.UNAVAILABLE, "absent", "Unavailable"), ()))
+        # Keep the Battery title ahead of the "On battery" policy summary.
         try:
             battery = _battery(self.peer.battery())
             if battery:
                 rows.append(battery)
         except (Unavailable, KeyError, ValueError, TypeError):
             pass
+        try:
+            rows.extend(_idle_rows(*self.peer.policy()))
+        except (Unavailable, KeyError, ValueError, TypeError):
+            rows.append((TargetSnapshot(TargetRef("idle-policy", "current"), "Keep awake",
+                                        "Requires the matching desktop-power idle service",
+                                        Availability.UNAVAILABLE, "absent", "Unavailable"), ()))
         return rows
 
     def apply(self, target, action):

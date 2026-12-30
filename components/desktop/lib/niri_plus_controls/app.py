@@ -331,11 +331,10 @@ class ControlsApp:
                 actions = [ActionSpec("adjust", "Adjust", ActionKind.NAVIGATE,
                                       description="Change volume or mute", quick=True)] if adjust else []
                 actions.extend(item for item in native if item.action_id not in adjust_ids)
-                if target.ref.kind in {"audio-card", "audio-stream"}:
-                    return (DETAILS, *actions, BACK)
-                # Preserve the existing Tab order on individual devices.
-                actions.extend((DETAILS, BACK))
-                return tuple(actions)
+                # On transition from a filtered list Rofi can highlight row
+                # zero despite new-selection. Give every Audio leaf the same
+                # passive first row, including individual devices.
+                return (DETAILS, *actions, BACK)
             # The order stays fixed while the highlight moves. Only a known
             # disconnected Bluetooth device can lead with Connect.
             if self._reconnect == (target.ref, target.revision):
@@ -565,6 +564,9 @@ class ControlsApp:
             detail = f"Profile UUID · {state.pending_parameters['profile_uuid']}"
         elif state.pending_action == "forget-device" and target:
             detail = f"{state.pending_parameters['device_address']} · {target.state['adapter']}"
+        elif state.pending_action == "set-default":
+            other = "output" if state.pending_parameters["direction"] == "input" else "input"
+            detail = f"Leave the default {other} unchanged"
         if state.page == Page.OPEN_WARNING:
             confirm_label = "Switch to unsecured Wi-Fi" if state.pending_parameters.get("replace_fingerprint") else "Continue with unsecured Wi-Fi"
         confirm = RofiRow(

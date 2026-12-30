@@ -146,6 +146,8 @@ class AudioContracts(unittest.TestCase):
                 review = callback(app, 1, item)
                 self.assertEqual(focused(review)["decision"], "cancel")
                 self.assertIn(f"Set default {direction} to {name}", review)
+                other = "output" if direction == "input" else "input"
+                self.assertIn(f"Leave the default {other} unchanged", review)
                 self.assertIn(impact, review)
                 old = row_info(review)[1]
                 menu = callback(app, 1, focused(review))

@@ -548,7 +548,7 @@ def audio_flow(desktop: Path, temp: Path, output_dir: Path, base_env: dict[str, 
         wtype(env, "-k", "Return")
         wait_callback(trace, predicate=lambda item: item.get("state", {}).get("page") == "target", proc=proc)
         wtype(env, "-k", "Tab")
-        wtype(env, "-k", "Tab")
+        wait_callback(trace, predicate=lambda item: item.get("state", {}).get("action_id") == "adjust", proc=proc)
         wtype(env, "-k", "Return")
         adjust = wait_callback(trace, predicate=lambda item: item.get("state", {}).get("page") == "adjust", proc=proc)
         if "45%" not in adjust.get("frame", ""):

@@ -24,9 +24,13 @@ ENTRIES = {
     "bluetooth": ("Connect, pair or forget devices", "bt bluez keyboard mouse headphones"),
     "audio": ("Outputs, microphones and playback", "sound volume mute input speakers streams headset"),
     "display": ("Brightness, scale and profiles", "screen backlight monitor layout resolution docking kanshi"),
-    "power": ("Battery, profiles and keep awake", "idle sleep energy performance caffeine"),
-    "notifications": ("Open the notification panel", "swaync do not disturb dnd alerts history"),
+    # A bare "suspend" should still open Session. The longer "Prevent idle
+    # suspend" and the other Power labels should point to the Power picker.
     "session": ("Lock, suspend, log out or shut down", "logout restart reboot shutdown away"),
+    "power": ("Battery, profiles and keep awake", " ".join((
+        "idle sleep energy caffeine charging health", *MODES.values(), *PROFILE_NAMES.values(),
+    ))),
+    "notifications": ("Open the notification panel", "swaync do not disturb dnd alerts history"),
 }
 
 
@@ -159,6 +163,7 @@ class SystemBackend(SimpleBackend):
         summary, terms = ENTRIES[key]
         available = self.fixture or key in PICKERS or bool(external_command(key))
         if not available:
+            terms = f"{summary} {terms}"
             summary = "Requires swaync-client" if key == "notifications" else "Requires desktop-session-menu"
         facts = [DetailFact("Control", summary)]
         if hint and available:

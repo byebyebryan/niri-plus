@@ -238,7 +238,12 @@ def row_for_target(target: TargetSnapshot, appearance: ControlsAppearance) -> Ro
         state_line += separator + f"<span foreground=\"{appearance.colors['secondary']}\">{details_line}</span>"
     name_markup = f"<b>{name}</b>" if current or saved or paired else name
     markup = f"{name_markup}\n<span size=\"smaller\">{state_line}</span>"
-    metadata = " ".join((target.title, target.summary, target.status, *target.filter_terms))
+    # Directory hints can contain arbitrary connection names. A network
+    # called "Audio" must not outrank the Audio control in task search.
+    status = "" if target.ref.kind == "control" else target.status
+    metadata = " ".join((target.title, target.summary, status, *target.filter_terms))
+    if type(state.get("volume_percent")) is int:
+        metadata += " volume"
     info = {"schema_version": 1, "row": "target", "ref": target.ref.to_json()}
     return RofiRow(
         text=_clean(target.title, limit=1024),

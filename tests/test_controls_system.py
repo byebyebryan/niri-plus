@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components/desktop/lib"))
-from niri_plus_controls import runtime, system
+from niri_plus_controls import rofi, runtime, system
 from niri_plus_controls.controls import Unavailable
 from niri_plus_controls.model import TargetRef, Utility
 from test_rofi_controls import callback, initial_app, selected_target, row_info
@@ -54,6 +54,21 @@ class DirectoryContracts(unittest.TestCase):
             self.assertIn("Status", details)
             callback(app, 1, row_info(details)[-1])
             self.assertIsNone(app.launch_control)
+
+    def test_task_search_uses_labels_even_when_status_or_availability_changes(self):
+        app, backend = self.open_directory()
+        backend._hints["network"] = "Audio"
+        targets = {t.ref.stable_id: t for t in backend.snapshot().targets}
+        network = rofi.row_for_target(targets["network"], app.appearance)
+        self.assertIn("Audio", network.display)
+        self.assertNotIn("Audio", network.meta)
+        power = rofi.row_for_target(targets["power"], app.appearance)
+        for label in (*system.MODES.values(), *system.PROFILE_NAMES.values()):
+            self.assertIn(label, power.meta)
+        self.assertLess(list(targets).index("session"), list(targets).index("power"))
+        with patch.object(system, "external_command", return_value=None):
+            session, _ = system.SystemBackend().inspect_target(TargetRef("control", "session"))
+        self.assertIn("suspend", rofi.row_for_target(session, app.appearance).meta)
 
     def test_missing_optional_command_keeps_directory_open(self):
         with patch.object(system.Status, "collect", return_value={}), patch.object(system, "external_command", return_value=None):

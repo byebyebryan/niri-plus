@@ -119,9 +119,16 @@ Historical recordings retain their component tuple and identity source in
 [media provenance](../assets/provenance.json), with their capture date and
 component version beside the player.
 
+[Components 0.13.1](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.1)
+update 12 controls modules in the 64-file bundle. The other 52 files retain
+their bytes and modes from 0.13.0. [Audio](recipes/rofi-controls.md#audio)
+asks before changing a default and checks the result of each adjustment.
+[Display](recipes/rofi-controls.md#display) restores manual positions on
+profile rollback. System can open while a status service is unresponsive.
+
 [Components 0.13.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.0)
 add [Power, Display and System](recipes/rofi-controls.md#daily-controls)
-and expands Audio to individual streams and Bluetooth headset profiles.
+and expand Audio to individual streams and Bluetooth headset profiles.
 Temporary holds also need the matching `desktop-power` helper. The new
 launchers share the direct-control package and existing Rofi appearance.
 The 64-file bundle adds 12 files and changes eight from 0.12.0. The

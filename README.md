@@ -63,12 +63,14 @@ immutable archive and select only the helper/profile beside their existing pins.
 The build and module checks work offline after dependencies are installed. They
 use declared repository inputs; they do not inspect or operate a desktop.
 
-[Components 0.13.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.0)
-add [Power, Display and a searchable System directory](docs/recipes/rofi-controls.md#daily-controls),
-individual playback routing and Bluetooth headset profiles. Open `Mod+D` and
-choose **System**, or launch any picker directly. The release includes the
-[Wi-Fi and Bluetooth action menus](docs/recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)
-and confirmed removal of saved networks and paired devices introduced in 0.12.0.
+[Components 0.13.1](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.1)
+include [six Rofi controls](docs/recipes/rofi-controls.md#daily-controls).
+Open `Mod+D`, choose **System** and type a task such as `keep screen on`
+or `power saver`. Each picker also opens directly. Audio now asks before
+changing a default because active calls can switch devices. Display restores
+manual output positions when you revert a profile preview.
+Use the [Wi-Fi and Bluetooth action menus](docs/recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)
+to connect, inspect or forget a saved network or paired device.
 
 The [numbered Arch reference](docs/setup-agent.md) stays on 0.4.3. You can
 [install the controls separately](docs/recipes/rofi-controls.md#install-with-an-agent).

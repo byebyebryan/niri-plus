@@ -3,11 +3,12 @@
 Open a control from `Mod+D`, search for the device or task you want, then
 choose an action. SwayNC, Session and Clipboard keep their existing shortcuts.
 
-[Components 0.13.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.0)
-add [Power, Display and System](#daily-controls) and expand Audio to individual
-playback streams and Bluetooth headset profiles. The release includes the
-[Wi-Fi and Bluetooth action menus](#wi-fi-and-bluetooth-actions) and **Forget**
-introduced in 0.12.0. You can [install the controls separately](#install-with-an-agent). The
+[Components 0.13.1](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.1)
+include [Power, Display and System](#daily-controls), per-stream Audio controls
+and the [Wi-Fi and Bluetooth action menus](#wi-fi-and-bluetooth-actions).
+This patch adds a review step before changing an audio default and restores
+manual display positions on profile rollback. You can
+[install the controls separately](#install-with-an-agent). The
 [Arch reference](../setup-agent.md) keeps the 0.4.3 action strip shown below.
 
 The [0.4.3 release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.4.3)
@@ -169,11 +170,11 @@ Connected describes observed NM state, with connectivity reported separately.
 
 ## Audio and Bluetooth details
 
-Audio's **Adjust** page keeps its device and selected action after each change.
-Volume preserves channel balance and never implicitly unmutes an input. Up
-does not exceed 100%; an already amplified device steps down gradually. Input
-and output defaults are independent and describe future routing; existing
-streams are not silently moved.
+Audio's **Adjust** page keeps its device and selected action after a verified
+change. Volume preserves channel balance and never implicitly unmutes an input.
+Up stops at 100%. An already amplified device steps down gradually.
+The server can redirect active streams when the default changes, even on
+older releases. See [Audio](#audio) for the current review step.
 
 Bluetooth discovery is explicit and bounded to 20 seconds. Only this client's
 scan is released on close. Pairing is a separate choice for a discovered device,
@@ -192,20 +193,24 @@ visual privacy, not a promise of isolated or erased process memory.
 
 ## Daily controls
 
-With **components 0.13.0**, you can open each picker directly.
+With **components 0.13.1**, you can open each picker directly.
 If you prefer one place to start, open **System** and
 search by task. Try `wifi`, `headphones`, `microphone`, `brightness`, `battery`,
-`keep awake`, `dnd` or `lock`. Press **Enter** to open the selected picker,
-the SwayNC panel or the existing Session menu. Opening Session runs no action.
-**Esc** closes the picker you opened.
+`keep screen on`, `power saver`, `dnd` or `lock`. Search for `suspend` to
+find Session or `prevent idle suspend` to find Power. Press **Enter** to
+open the selected picker, the SwayNC panel or the existing Session menu.
+Opening Session runs no action. **Esc** closes the picker you opened.
 
-System shows brief status where available. **Alt+R** updates the snapshot.
-It never initiates a radio scan, reads notification text or queries monitor
-brightness. The directory runs only while open. No new key binding is needed.
+System shows brief status where available. A slow service can leave its
+hint blank. **Alt+R** updates the snapshot. Task search ignores changing hints
+such as the current Wi-Fi name. System never initiates a radio scan, reads
+notification text or queries monitor brightness. It runs only while open.
 
 Within a picker, open an item to see its actions. **Up/Down** and **Enter**
 work on the visible rows. **Tab** and **Shift+Tab** move the same selection
-through common actions. Review-only choices stay out of this shortcut cycle.
+through common actions. Use the arrows for **Forget** and indefinite holds.
+After **Tab**, press **Enter** to choose the highlighted row. Confirmations
+still appear where required.
 
 ### Power
 
@@ -241,21 +246,35 @@ picker recognizes simple named profiles in the default file with no
 `include` or `exec` directives. It skips mode changes for custom modes.
 
 **Revert** is selected first. To accept a preview, choose **Keep change**
-within 15 seconds. Escape, closing the menu or losing the picker process
-also requests a rollback. The short-lived guard checks the compositor,
-outputs and applied state before restoring. A hotplug, external layout
-change or lost connection can prevent restoration. Check the current
+within 15 seconds. The guard also tries to restore the layout if you press
+**Esc**, close the menu or lose the picker process. For profile previews,
+it reapplies the previous profile and restores manual mode, transform,
+scale and position settings. The picker skips a preview if it cannot
+identify the settings needed for rollback.
+
+Before restoring, the guard checks the compositor, outputs and applied
+state. A hotplug, external layout change or lost connection can prevent
+restoration. Check the current
 outputs and use the [display recovery steps](displays.md#start-one-owner)
 if needed. A kept change applies to this session. A later profile change
 can replace it. Neither Niri nor Kanshi configuration is rewritten.
 
 ### Audio
 
-Open a device or playing application and choose **Adjust** to see volume
-and mute actions. Repeated **Enter** keeps adjusting the same item. For
-two streams from the same application, use the stream number and current
-output to tell them apart. **Move to** routes just that stream. **Set
-default** is a separate device action for new streams.
+Search by the start of a word, for example `mic` for microphone or `muted`
+for muted devices. Open a result to see **Details** selected first. Press
+**Down** or **Tab** once to reach **Adjust** when available. Repeated
+**Enter** adjusts the same device or application. If Audio cannot verify
+a change, it moves the selection to **Back** or **Details**. Refresh before
+trying again.
+
+- Choose **Move to** on a playing application to route just that stream.
+  Use the stream number and current output to distinguish two streams from
+  the same application.
+- Choose **Set default** on a device to change the preferred input or output.
+  Active calls, playback or recordings may follow the new default, depending
+  on server policy. Check the named device and direction before confirming.
+  **Cancel** is selected first. The picker sends a single default request.
 
 Open a **Headset profile** row to review available Bluetooth playback or
 call profiles. A switch can interrupt sound or microphone use, so **Cancel**
@@ -275,11 +294,12 @@ authority first. Choose one version for all controls files.
   Verify the archive and manifest against the 0.12.0 entry in the
   [release catalog](../../data/component-releases.json). The identity digest
   above also applies to this version.
-- For **0.13.0 daily controls**, use commit
-  [`bb0c5cc2b6b1322079cf8fa4c9535a237dca87ac`](https://github.com/byebyebryan/niri-plus/tree/bb0c5cc2b6b1322079cf8fa4c9535a237dca87ac)
-  or the [0.13.0 archive](https://github.com/byebyebryan/niri-plus/releases/download/components-v0.13.0/niri-plus-components-0.13.0.tar.gz).
+- For **0.13.1 daily controls**, use commit
+  [`611974496e9a974c19fcbcf168f0bdd3f85a63a7`](https://github.com/byebyebryan/niri-plus/tree/611974496e9a974c19fcbcf168f0bdd3f85a63a7)
+  or the [0.13.1 archive](https://github.com/byebyebryan/niri-plus/releases/download/components-v0.13.1/niri-plus-components-0.13.1.tar.gz).
   Verify both digests against the [release catalog](../../data/component-releases.json).
-  This version retains the same identity digest.
+  This version retains the same identity digest. The catalog also keeps the
+  [0.13.0 release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.0) for recovery.
 
 Record the source commit and bundle hash.
 Inspect existing files and keep preimages before merging; on a managed machine,
@@ -309,7 +329,7 @@ desktop-audio-menu
 desktop-bluetooth-menu
 ```
 
-For 0.13.0, include all 21 Python modules. Add `desktop-power-menu`,
+For 0.13.1, include all 21 Python modules. Add `desktop-power-menu`,
 `desktop-display-menu` and `desktop-system-menu` with their matching desktop
 entries. Install the matching `desktop-power` helper for temporary holds.
 Keep the existing `desktop-session-menu` and `swaync-client` for their
@@ -384,7 +404,7 @@ done
 )
 ```
 
-For 0.13.0 this installs six pickers and the matching idle helper. It leaves
+For 0.13.1 this installs six pickers and the matching idle helper. It leaves
 service activation to the [session setup](session.md#install-idle-and-battery-wiring).
 For 0.4.3 and 0.12.0 it installs the three pickers those releases provide.
 
@@ -409,7 +429,7 @@ on a simulated panel. Run
 `scripts/check-controls-session-native` for temporary output trials in a
 nested Niri session with real Kanshi and swayidle, a private bus, simulated
 power profiles, lid state and sleep signals. The private Audio check uses
-virtual devices and silent playback streams. These checks leave physical
+virtual devices with active playback and recording clients. These checks leave physical
 panel and DDC/CI brightness, docking, real suspend and headset switching
 for separate device acceptance.
 

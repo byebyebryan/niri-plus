@@ -312,8 +312,10 @@ Audio uses the current PipeWire/PulseAudio compatibility owner. Use structured
 inventory (for example `pactl --format=json`) and exact native identities, not
 localized status text. List output and input devices, distinguish default from
 actively playing, and support volume in 5% steps capped at 100% plus mute.
-Changing the default applies to future streams; moving existing streams is a
-separate explicit action, initially available through `pavucontrol`. Do not
+The original plan treated default changes as applying to future streams only.
+The server can also redirect active streams. Since 0.13.1 the picker asks
+for confirmation before changing either default. Moving one playback stream
+is a separate [Audio action](../recipes/rofi-controls.md#audio). Do not
 silently change Bluetooth profiles, unmute a microphone on volume adjustment,
 or replace the current hardware-key feedback helpers. Advanced per-app routing,
 profiles, EQ and media controls are outside the first Audio slice.

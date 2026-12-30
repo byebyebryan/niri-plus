@@ -147,6 +147,14 @@
       "archive_url": "https://github.com/byebyebryan/niri-plus/releases/download/components-v0.13.0/niri-plus-components-0.13.0.tar.gz",
       "archive_sha256": "7c593cee8785370ee3131a7c0c8381593c5c62a3339479cf268496793e630601",
       "manifest_sha256": "49476420d8f8708f96cd56c2233c20e8a24083349e557171d38e2e6f72c875c3"
+    },
+    {
+      "version": "0.13.1",
+      "api_version": 1,
+      "source_commit": "611974496e9a974c19fcbcf168f0bdd3f85a63a7",
+      "archive_url": "https://github.com/byebyebryan/niri-plus/releases/download/components-v0.13.1/niri-plus-components-0.13.1.tar.gz",
+      "archive_sha256": "b8e10748b83e651837fa08777a3a9d9813651f770ccd1488f25554e8c5d98c11",
+      "manifest_sha256": "c29785bb034ae53d45909349a2d20115c232141e6b33d31f00165388ae7d9b6b"
     }
   ]
 }

@@ -370,7 +370,7 @@ Power profiles have a separate owner, `power-profiles-daemon`. Where installed,
 the current selection. Use only a profile reported by the platform when making
 an explicit change. The idle helper and Session menu leave that selection alone.
 
-The [Power picker](rofi-controls.md#power) in components 0.13.0
+The [Power picker](rofi-controls.md#power) in components 0.13.1
 can select an advertised profile. Installing the matching Power launcher and
 library alongside `desktop-power` also lets the existing idle service handle
 temporary holds over the session bus. The service keeps the choice in memory

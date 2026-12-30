@@ -8,10 +8,11 @@ personal profiles include an ultrawide at scale 1, Carbon's internal panel at
 scale 1.5, and laptop home/work combinations. Connector names, available modes
 and monitor identities are machine-specific.
 
-The [Display picker](rofi-controls.md#display) in components 0.13.0
+The [Display picker](rofi-controls.md#display) in components 0.13.1
 can preview an existing named profile, an advertised mode or a scale
-for 15 seconds. Use the instructions below to define the profiles that
-Kanshi applies when a monitor connects.
+for 15 seconds. Reverting a profile restores previously set manual positions
+if the output layout is still under the picker's control. Use the instructions
+below to define the profiles that Kanshi applies when a monitor connects.
 
 ## Inspect the outputs
 

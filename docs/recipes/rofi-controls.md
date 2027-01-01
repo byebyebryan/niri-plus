@@ -357,6 +357,12 @@ System entries. The additional controls use the following local services.
 | Panel and external brightness | `brightnessctl` for backlights, optional `ddcutil` with existing access to that monitor |
 | Output previews | Niri IPC and an active session, plus an existing Kanshi instance and `kanshictl` for named profiles |
 
+For Chinese network or device names, install a font that covers those
+characters. The Arch guide uses `adobe-source-han-sans-cn-fonts`. If a name
+appears as boxes, check font coverage before changing a saved connection.
+The isolated Wayland check uses `pango-view` to verify the Chinese sample
+alongside the layout and keyboard checks.
+
 The running idle helper must load the new version before it can offer holds.
 If you already use it, select the matching helper through the same configuration
 owner and restart only `desktop-idle.service` when ready. Keep the existing

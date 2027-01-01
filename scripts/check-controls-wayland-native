@@ -30,6 +30,7 @@ NIRI = Path("/usr/bin/niri")
 ROFI = Path("/usr/bin/rofi")
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 900
+NETWORK_LABEL_PREFIX = "路由器"
 
 
 def need(name: str) -> str:
@@ -172,6 +173,26 @@ def write_appearance(temp: Path) -> tuple[Path, Path]:
     theme.write_text(rendered["bryan-linux-controls.rasi"])
     appearance.write_text(rendered["controls-appearance.json"])
     return theme, appearance
+
+
+def check_label_font(temp: Path, env: dict[str, str], appearance: Path) -> dict:
+    """Check glyph coverage separately from the screenshot's Latin OCR."""
+    fonts = json.loads(appearance.read_text())["fonts"]
+    font = f"{fonts['ui_font']} {fonts['ui_pt']}"
+    layout = temp / "network-label.json"
+    subprocess.run(
+        [need("pango-view"), "--no-display", "--font", font, "--text", NETWORK_LABEL_PREFIX,
+         "--serialize-to", str(layout)],
+        env=env, check=True, timeout=10,
+    )
+    result = json.loads(layout.read_text())
+    unknown = result.get("output", {}).get("unknown-glyphs")
+    if result.get("text") != NETWORK_LABEL_PREFIX or type(unknown) is not int or unknown != 0:
+        raise RuntimeError(
+            f"Pango could not verify {NETWORK_LABEL_PREFIX} in {font} with font fallback. "
+            "Install a Chinese font such as adobe-source-han-sans-cn-fonts and retry."
+        )
+    return {"text": NETWORK_LABEL_PREFIX, "requested_font": font, "unknown_glyphs": unknown}
 
 
 def start_xvfb(env: dict[str, str], temp: Path) -> subprocess.Popen:
@@ -707,7 +728,7 @@ def filter_and_long_label_flow(desktop: Path, temp: Path, output_dir: Path, base
     proc, trace, stderr, _stderr_path, env = start_menu(desktop, "network", temp, base_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
     try:
         initial = latest_callback(trace, predicate=lambda item: item.get("state", {}).get("page") == "list")
-        if initial is None or "路由器" not in initial.get("frame", "") or "Example Long Adapter Label" not in initial.get("frame", ""):
+        if initial is None or NETWORK_LABEL_PREFIX not in initial.get("frame", "") or "Example Long Adapter Label" not in initial.get("frame", ""):
             raise RuntimeError("Network fixture does not include the CJK/long-label candidate row")
         wtype(env, "studio")
         wtype(env, "-k", "Down")
@@ -727,7 +748,7 @@ def filter_and_long_label_flow(desktop: Path, temp: Path, output_dir: Path, base
     proc, trace, stderr, _stderr_path, env = start_menu(desktop, "network", temp, base_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
     try:
         initial = latest_callback(trace, predicate=lambda item: item.get("state", {}).get("page") == "list")
-        if initial is None or "路由器" not in initial.get("frame", "") or "Example Long Adapter Label" not in initial.get("frame", ""):
+        if initial is None or NETWORK_LABEL_PREFIX not in initial.get("frame", "") or "Example Long Adapter Label" not in initial.get("frame", ""):
             raise RuntimeError("native CJK/long-label row disappeared from the consumer frame")
         # At 640 logical pixels high the sixth fixture row requires scrolling.
         # Verify the actual selection before checking both rendered lines.
@@ -841,6 +862,7 @@ def main() -> int:
     try:
         base_env = private_env(temp_path)
         theme, appearance = write_appearance(temp_path)
+        label_font = check_label_font(temp_path, base_env, appearance)
         xvfb = start_xvfb(base_env, temp_path)
         owned.append(xvfb)
         owned_records.append({"role": "xvfb", "pid": xvfb.pid})
@@ -879,6 +901,7 @@ def main() -> int:
         system = system_flow(desktop, temp_path, output_dir, network_env, theme, appearance, wayland_name,
                              owned, owned_records, owned_roles)
         long_label = filter_and_long_label_flow(desktop, temp_path, output_dir, network_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
+        long_label["pango"] = label_font
         password = password_escape_flow(desktop, temp_path, output_dir, client_env, theme, appearance, wayland_name, owned, owned_records, owned_roles)
         summary = {
             "status": "passed",

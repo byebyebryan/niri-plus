@@ -97,7 +97,9 @@ explicit skips. Run the separate required native gate on an equipped machine:
 The owned Rofi, NetworkManager, secret-agent, Audio, BlueZ and session checks in
 `scripts/check-controls-*` and `scripts/check-rofi-controls-native` qualify
 isolated clients/services. They are opt-in, have explicit prerequisites and
-do not use physical devices as fixtures. The [implementation receipt](docs/planning/rofi-controls-implementation-receipt.md)
+do not use physical devices as fixtures. The Wayland check needs `pango-view`
+and a font covering `路由器`, such as Arch’s `adobe-source-han-sans-cn-fonts`.
+The [implementation receipt](docs/planning/rofi-controls-implementation-receipt.md)
 records the original qualification and its hardware limits.
 
 ## Repository layout

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage verified Niri Plus inputs and appearance previews for the Arch guide.
+"""Stage verified Bryan’s Linux inputs and appearance previews for the Arch guide.
 
 This candidate helper writes only to a new, explicit user-selected directory.
 It does not install packages, edit normal configuration paths, or manage services.
@@ -25,6 +25,8 @@ from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY = "https://github.com/byebyebryan/bryan-linux"
+PREVIOUS_REPOSITORY = "https://github.com/byebyebryan/niri-plus"
 DEFAULT_INPUTS = ROOT / "tools/reference/inputs.json"
 MAX_COMPONENT_ARCHIVE = 32 * 1024 * 1024
 MAX_UNPACKED_COMPONENTS = 128 * 1024 * 1024
@@ -64,6 +66,21 @@ def require_hash(value: Any, label: str) -> str:
     return value
 
 
+def component_url(version: str) -> str:
+    """Resolve the current download without modifying the recorded release."""
+    if not isinstance(version, str) or not COMPONENT_VERSION.fullmatch(version):
+        raise ValueError("component version must be numeric x.y.z")
+    legacy = tuple(map(int, version.split("."))) < (0, 14, 0)
+    tag = ("components-v" if legacy else "v") + version
+    name = "niri-plus" if legacy else "bryan-linux"
+    return f"{REPOSITORY}/releases/download/{tag}/{name}-components-{version}.tar.gz"
+
+
+def source_repository(source: dict[str, Any]) -> str:
+    repository = source["repository"]
+    return REPOSITORY + ".git" if repository == PREVIOUS_REPOSITORY + ".git" else repository
+
+
 def validate_component_pin(components: Any) -> dict[str, Any]:
     """Validate the immutable release tuple shared by input stagers."""
     if not isinstance(components, dict) or set(components) != {
@@ -78,11 +95,11 @@ def validate_component_pin(components: Any) -> dict[str, Any]:
     if not isinstance(components.get("source_commit"), str) or not GIT_COMMIT.fullmatch(components["source_commit"]):
         raise ValueError("invalid component source commit; expected a full 40-character hash")
     archive_url = components.get("archive_url")
-    expected_archive_url = (
-        "https://github.com/byebyebryan/niri-plus/releases/download/"
-        f"components-v{version}/niri-plus-components-{version}.tar.gz"
-    )
-    if archive_url != expected_archive_url:
+    current = component_url(version)
+    allowed = [current]
+    if tuple(map(int, version.split("."))) < (0, 14, 0):
+        allowed.append(current.replace(REPOSITORY, PREVIOUS_REPOSITORY, 1))
+    if archive_url not in allowed:
         raise ValueError("component archive URL must match the immutable GitHub release URL for its version")
     require_hash(components.get("archive_sha256"), "component archive")
     require_hash(components.get("manifest_sha256"), "component manifest")
@@ -107,11 +124,11 @@ def validate_inputs(inputs: Any) -> dict[str, Any]:
     source = inputs["public_source"]
     if not isinstance(source, dict) or set(source) != {"repository", "commit", "examples_manifest_sha256", "assets"}:
         raise ValueError("invalid public example source pin")
-    if source.get("repository") != "https://github.com/byebyebryan/niri-plus.git":
+    if source_repository(source) != REPOSITORY + ".git":
         repository = source.get("repository")
         local_repository = isinstance(repository, str) and Path(repository).is_dir()
         if not local_repository:
-            raise ValueError("public example source must use the Niri Plus repository")
+            raise ValueError("public example source must use the Bryan’s Linux repository")
     if not isinstance(source.get("commit"), str) or not GIT_COMMIT.fullmatch(source["commit"]):
         raise ValueError("invalid public example source commit; expected a full 40-character hash")
     require_hash(source.get("examples_manifest_sha256"), "public examples manifest")
@@ -128,7 +145,7 @@ def validate_inputs(inputs: Any) -> dict[str, Any]:
 
 
 def fetch_https(url: str, *, maximum_bytes: int) -> bytes:
-    request = Request(url, headers={"User-Agent": "niri-plus-arch-reference-candidate/1"})
+    request = Request(url, headers={"User-Agent": "bryan-linux-arch-reference/1"})
     with urlopen(request, timeout=60) as response:
         if not response.geturl().startswith("https://"):
             raise ValueError("download redirected outside HTTPS")
@@ -275,7 +292,7 @@ def checked_out_source(source: dict[str, Any], work_dir: Path) -> Path:
         return result.stdout.strip()
 
     subprocess.run([*git, "init", "--quiet"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env)
-    subprocess.run([*git, "remote", "add", "origin", source["repository"]], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env)
+    subprocess.run([*git, "remote", "add", "origin", source_repository(source)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env)
     subprocess.run(
         [*git, "fetch", "--quiet", "--depth=1", "origin", source["commit"]],
         check=True,
@@ -532,7 +549,8 @@ def stage_reference(
     destination = output_path(output)
     staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.stage-", dir=destination.parent))
     try:
-        component_archive = fetcher(inputs["components"]["archive_url"], maximum_bytes=MAX_COMPONENT_ARCHIVE)
+        download_url = component_url(inputs["components"]["version"])
+        component_archive = fetcher(download_url, maximum_bytes=MAX_COMPONENT_ARCHIVE)
         bundle = staging / "bundle"
         components_manifest = write_component_bundle(component_archive, bundle, inputs["components"])
 
@@ -580,7 +598,7 @@ def stage_reference(
                 "version": inputs["components"]["version"],
                 "api_version": inputs["components"]["api_version"],
                 "source_commit": inputs["components"]["source_commit"],
-                "archive_url": inputs["components"]["archive_url"],
+                "archive_url": download_url,
                 "archive_sha256": sha256(component_archive),
                 "manifest_sha256": sha256(components_manifest_path.read_bytes()),
                 "file_count": len(components_manifest["files"]),
@@ -592,7 +610,7 @@ def stage_reference(
                 "source_commit": inputs["public_source"]["commit"],
             },
             "public_source": {
-                "repository": inputs["public_source"]["repository"],
+                "repository": source_repository(inputs["public_source"]),
                 "commit": inputs["public_source"]["commit"],
                 "examples_manifest_sha256": inputs["public_source"]["examples_manifest_sha256"],
                 "assets": asset_records,

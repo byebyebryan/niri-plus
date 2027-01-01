@@ -1002,14 +1002,14 @@
     },
     {
       "path": "scripts/stage-arch-reference.py",
-      "sha256": "0947fccdbbe9e16e0dd0ff6ef34cee480e6c7d8c7c17e7fabeef214b90c3ec7c",
+      "sha256": "7d362ba7701642cb5fd197928e36134e79fd4aebdb8101d17b3b468f6e640a62",
       "kind": "input staging tool and archive verifier",
       "source": "Niri Plus",
       "notes": "Verifies immutable component archives and stages the separately pinned Arch reference inputs to a new directory; it does not install or qualify a desktop."
     },
     {
       "path": "scripts/stage-desktop-away.py",
-      "sha256": "4b3532cac84952b918e17ca150f6b8dba7c77515c9b8a30ace753bc9537af672",
+      "sha256": "c5c5fe1d2cb729eae04e356096584ccd65f0be9d03a277f0afe0482b0abf48e4",
       "kind": "optional release staging tool",
       "source": "Niri Plus",
       "notes": "Verifies the full immutable archive and stages only the selected away helper and unit to a new directory; it does not install files or services."

@@ -396,14 +396,24 @@ def component_releases():
         if not isinstance(record, dict):
             raise ValueError("invalid component release record")
         version = record.get("version")
-        if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version) or version in releases:
+        if not isinstance(version, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", version) or version in releases:
             raise ValueError("invalid or duplicate component release version")
         if record.get("api_version") != 1 or not re.fullmatch(r"[0-9a-f]{40}", str(record.get("source_commit", ""))):
             raise ValueError("invalid component release source/API")
         for field in ("archive_sha256", "manifest_sha256"):
             if not re.fullmatch(r"[0-9a-f]{64}", str(record.get(field, ""))):
                 raise ValueError("invalid component release digest")
-        expected_url = f"https://github.com/byebyebryan/niri-plus/releases/download/components-v{version}/niri-plus-components-{version}.tar.gz"
+        # The catalog records URLs as published. Stagers use the current repository.
+        if tuple(map(int, version.split("."))) < (0, 14, 0):
+            expected_url = (f"https://github.com/byebyebryan/niri-plus/releases/download/components-v{version}/"
+                            f"niri-plus-components-{version}.tar.gz")
+        else:
+            expected_url = (f"https://github.com/byebyebryan/bryan-linux/releases/download/v{version}/"
+                            f"bryan-linux-components-{version}.tar.gz")
+        corrected = record.get("identity_corrected_source_commit")
+        if corrected is not None and (version not in {"0.6.0", "0.7.0", "0.8.0"} or
+                                      not re.fullmatch(r"[0-9a-f]{40}", str(corrected))):
+            raise ValueError("unexpected source identity correction")
         if record.get("archive_url") != expected_url:
             raise ValueError("component release URL differs from its immutable version")
         releases[version] = record

@@ -72,6 +72,8 @@ class AwayStageTests(unittest.TestCase):
             receipt = json.loads((output / "provenance.json").read_bytes())
             self.assertEqual(receipt["validated_file_count"], 46)
             self.assertEqual(receipt["components"], self.inputs["components"])
+            self.assertEqual(receipt["download_url"], "https://github.com/byebyebryan/bryan-linux/releases/"
+                             "download/components-v0.5.0/niri-plus-components-0.5.0.tar.gz")
             self.assertEqual({item["path"] for item in receipt["selected_files"]}, selected)
             self.assertIn("no installation or reference qualification", receipt["status"])
             self.assertFalse((output / "appearance").exists())

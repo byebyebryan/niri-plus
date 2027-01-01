@@ -27,7 +27,7 @@ SELECTED_MODES = {
 }
 
 _spec = importlib.util.spec_from_file_location(
-    "niri_plus_away_archive_verifier", ROOT / "scripts/stage-arch-reference.py"
+    "bryan_linux_away_archive_verifier", ROOT / "scripts/stage-arch-reference.py"
 )
 verifier = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(verifier)
@@ -56,7 +56,8 @@ def stage_away(
     destination = verifier.output_path(output)
     staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.stage-", dir=destination.parent))
     try:
-        archive_bytes = fetcher(inputs["components"]["archive_url"], maximum_bytes=verifier.MAX_COMPONENT_ARCHIVE)
+        download_url = verifier.component_url(inputs["components"]["version"])
+        archive_bytes = fetcher(download_url, maximum_bytes=verifier.MAX_COMPONENT_ARCHIVE)
         # Validate every archive member, including all unselected core payloads.
         manifest, payloads = verifier.component_manifest(archive_bytes, inputs["components"])
         records = {item["path"]: item for item in manifest["files"]}
@@ -89,6 +90,7 @@ def stage_away(
             },
             "inputs_sha256": verifier.sha256(inputs_bytes),
             "components": inputs["components"],
+            "download_url": download_url,
             "validated_file_count": len(payloads),
             "selected_files": selected,
         }

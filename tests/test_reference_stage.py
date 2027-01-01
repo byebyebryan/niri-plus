@@ -120,6 +120,22 @@ class ArchReferenceStageTests(unittest.TestCase):
         self.assertEqual(record["sha256"], candidate_hash)
         self.assertEqual(record["kind"], "authored Arch reference configuration candidate")
 
+    def test_archive_urls_preserve_legacy_pins_and_resolve_the_current_producer(self):
+        repo = "https://github.com/byebyebryan/bryan-linux"
+        original = json.loads(json.dumps(self.inputs))
+        self.assertEqual(stage.source_repository(original["public_source"]), repo + ".git")
+        self.assertEqual(stage.component_url("0.13.1"),
+                         repo + "/releases/download/components-v0.13.1/niri-plus-components-0.13.1.tar.gz")
+        url = repo + "/releases/download/v0.14.0/bryan-linux-components-0.14.0.tar.gz"
+        self.assertEqual(stage.component_url("0.14.0"), url)
+        pin = dict(original["components"], version="0.14.0", archive_url=url)
+        self.assertEqual(stage.validate_component_pin(pin), pin)
+        for invalid in (url.replace("bryan-linux/", "niri-plus/"),
+                        url.replace("/v", "/components-v"), url.replace("bryan-linux-components", "niri-plus-components")):
+            with self.assertRaisesRegex(ValueError, "immutable GitHub release URL"):
+                stage.validate_component_pin(dict(pin, archive_url=invalid))
+        self.assertEqual(self.inputs, original)
+
     def test_accepts_future_exact_tuple_shape_without_relabeling_the_current_release(self):
         version = "0.4.1"
         component_commit = "a" * 40
@@ -182,7 +198,7 @@ class ArchReferenceStageTests(unittest.TestCase):
         reject(lambda inputs: inputs["components"].__setitem__("api_version", True), "API version must be 1")
         reject(lambda inputs: inputs["components"].__setitem__("archive_sha256", ""), "invalid SHA-256 for component archive")
         reject(lambda inputs: inputs["components"].__setitem__("manifest_sha256", ""), "invalid SHA-256 for component manifest")
-        reject(lambda inputs: inputs["public_source"].__setitem__("repository", "https://github.com/example/niri-plus.git"), "public example source must use the Niri Plus repository")
+        reject(lambda inputs: inputs["public_source"].__setitem__("repository", "https://github.com/example/niri-plus.git"), "public example source must use the Bryan’s Linux repository")
 
     def test_component_archive_checks_manifest_payloads_and_modes(self):
         manifest, payloads = stage.component_manifest(self.component_archive, self.inputs["components"])
@@ -220,7 +236,8 @@ class ArchReferenceStageTests(unittest.TestCase):
             output = base / "stage"
 
             def fetcher(url, *, maximum_bytes):
-                self.assertEqual(url, inputs["components"]["archive_url"])
+                self.assertEqual(url, "https://github.com/byebyebryan/bryan-linux/releases/download/"
+                                 "components-v0.3.1/niri-plus-components-0.3.1.tar.gz")
                 self.assertEqual(maximum_bytes, stage.MAX_COMPONENT_ARCHIVE)
                 return self.component_archive
 

@@ -538,6 +538,15 @@ try {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(origin + route);
       const workbench = page.locator("[data-workbench]");
+      const preview = workbench.locator('[data-scene-panel="preview"]');
+      assert.ok(await preview.isVisible());
+      assert.match(await preview.innerText(), /Development preview of 0.14/);
+      assert.equal(await preview.locator("a[href*=mp4]").count(), 0);
+      const still = preview.locator("img");
+      await still.evaluate((image) => image.decode());
+      assert.equal((await still.getAttribute("src")).endsWith("/assets/workspace-preview-800.png"), true);
+      assert.deepEqual(await still.evaluate((image) => [image.naturalWidth, image.naturalHeight]), [1280, 800]);
+      checks += 5;
       const caption = await workbench.locator(":scope > figcaption").innerText();
       assert.match(caption, /0\.13\.1 with sample devices/);
       assert.match(caption, /Arch reference.*0\.4\.3/);
@@ -572,13 +581,13 @@ try {
       await workbench.locator('[data-scene-button="controls"]').focus();
       await page.keyboard.press("Home");
       checks += 1;
-      assert.equal(await page.locator(":focus").getAttribute("data-scene-button"), "browser");
+      assert.equal(await page.locator(":focus").getAttribute("data-scene-button"), "preview");
       await page.keyboard.press("ArrowRight");
-      assert.equal(await page.locator(":focus").getAttribute("data-scene-button"), "terminal");
+      assert.equal(await page.locator(":focus").getAttribute("data-scene-button"), "browser");
       await page.keyboard.press("End");
       assert.equal(await page.locator(":focus").getAttribute("data-scene-button"), "controls");
       await page.keyboard.press("ArrowRight");
-      assert.equal(await page.locator(":focus").getAttribute("data-scene-button"), "browser");
+      assert.equal(await page.locator(":focus").getAttribute("data-scene-button"), "preview");
       await page.keyboard.press("ArrowLeft");
       assert.equal(await page.locator(":focus").getAttribute("data-scene-button"), "controls");
       checks += 8;
@@ -641,8 +650,8 @@ try {
     assert.equal(await staticPage.locator("[data-scene-controls]:visible").count(), 0);
     assert.equal(await staticPage.locator("[data-capture-controls]:visible").count(), 0);
     if (["", "tour/"].includes(route)) {
-      assert.equal(await staticPage.locator("[data-scene-panel]:visible").count(), 4);
-      assert.equal(await staticPage.locator("[data-scene-panel] .scene-links a:first-child").count(), 4);
+      assert.equal(await staticPage.locator("[data-scene-panel]:visible").count(), 5);
+      assert.equal(await staticPage.locator("[data-scene-panel] .scene-links a:first-child").count(), 5);
       checks += 2;
     }
     if (route === "") {

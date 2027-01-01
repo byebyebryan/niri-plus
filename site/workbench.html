@@ -1,12 +1,18 @@
-<figure class="workbench" data-workbench aria-label="Recorded workflow scenes">
+<figure class="workbench" data-workbench aria-label="Desktop preview and recorded workflow scenes">
   <div class="workbench-top"><span><i aria-hidden="true"></i> The everyday desktop</span><span>Native Niri captures</span></div>
-  <div class="scene-controls" hidden data-scene-controls role="group" aria-label="Choose a recorded workflow scene">
-    <button type="button" data-scene-button="browser" aria-controls="workflow-browser" aria-pressed="true">01 <span>Browse</span></button>
-    <button type="button" data-scene-button="terminal" aria-controls="workflow-terminal" aria-pressed="false">02 <span>Build</span></button>
-    <button type="button" data-scene-button="panel" aria-controls="workflow-panel" aria-pressed="false">03 <span>Check</span></button>
-    <button type="button" data-scene-button="controls" aria-controls="workflow-controls" aria-pressed="false">04 <span>Controls</span></button>
+  <div class="scene-controls" hidden data-scene-controls role="group" aria-label="Choose a desktop view">
+    <button type="button" data-scene-button="preview" aria-controls="workflow-preview" aria-pressed="true"><span>Preview</span></button>
+    <button type="button" data-scene-button="browser" aria-controls="workflow-browser" aria-pressed="false"><span>Browse</span></button>
+    <button type="button" data-scene-button="terminal" aria-controls="workflow-terminal" aria-pressed="false"><span>Build</span></button>
+    <button type="button" data-scene-button="panel" aria-controls="workflow-panel" aria-pressed="false"><span>Check</span></button>
+    <button type="button" data-scene-button="controls" aria-controls="workflow-controls" aria-pressed="false"><span>Controls</span></button>
   </div>
   <div class="workflow-scenes" aria-live="polite">
+    <section class="workflow-scene" id="workflow-preview" data-scene-panel="preview" aria-label="Development preview">
+      <a class="workflow-frame" href="@@BASE@@assets/workspace-preview-800.png" aria-label="Open the full-size development screenshot"><img class="workflow-capture" src="@@BASE@@assets/workspace-preview-800.png" width="1280" height="800" alt="Chrome shows the Bryan’s Linux controls guide beside a clean checkout in Kitty with the export check passing."></a>
+      <div class="scene-caption"><div><strong class="scene-name">The guide beside the code</strong><p>Chrome and Kitty in a private Niri session. Development preview of 0.14.</p></div></div>
+      <div class="scene-links"><a class="scene-full-size" href="@@BASE@@assets/workspace-preview-800.png">Open full-size desktop <span aria-hidden="true">↗</span></a><a href="@@BASE@@recipes/rofi-controls/">Read the guide</a><a href="@@BASE@@docs/planning/bryan-linux-preview-20270101.md">Capture details</a></div>
+    </section>
     <section class="workflow-scene" id="workflow-browser" data-scene-panel="browser" aria-label="Browser &amp; terminal">
       <a class="workflow-frame" href="@@BROWSER_IMAGE@@" aria-label="Open the full-size browser and terminal capture"><img class="workflow-capture" src="@@BROWSER_IMAGE@@" width="1280" height="800" alt="Chrome showing the Rofi controls guide beside the public Niri Plus checkout in Kitty." loading="lazy"></a>
       <div class="scene-caption"><div><strong class="scene-name">Browser &amp; terminal</strong><p>Read the controls guide in Chrome with the project open beside it in Kitty.</p></div><span class="key-hint">Files <kbd>Mod</kbd> + <kbd>E</kbd></span></div>
@@ -28,5 +34,5 @@
       <div class="scene-links"><a class="scene-full-size" href="@@CONTROLS_IMAGE@@">Open full-size desktop <span aria-hidden="true">↗</span></a><a href="@@CONTROLS_WATCH@@">Watch this scene <span aria-hidden="true">↗</span></a><a href="@@BASE@@recipes/rofi-controls/">Controls guide <span aria-hidden="true">→</span></a><span>1280×800 · scale 1</span></div>
     </section>
   </div>
-  <figcaption class="capture-note">Recorded under the name Niri Plus. Browse, Build and Controls · Components 0.13.1 with sample devices. Check · <a href="@@BASE@@tour/#native-reference-demo">Arch reference</a> with 0.4.3 and SwayNC 0.12.6-17. <a href="@@BASE@@assets/provenance.json">Capture sources</a>.</figcaption>
+  <figcaption class="capture-note">Earlier recordings under the name Niri Plus. Browse, Build and Controls · Components 0.13.1 with sample devices. Check · <a href="@@BASE@@tour/#native-reference-demo">Arch reference</a> with 0.4.3 and SwayNC 0.12.6-17. <a href="@@BASE@@assets/provenance.json">Capture sources</a>.</figcaption>
 </figure>

@@ -102,6 +102,7 @@ class BuildContracts(unittest.TestCase):
                 "docs/planning/capture-refresh-site-800-receipt.md",
                 "docs/planning/agent-plus-800-receipt.md",
                 "docs/planning/daily-controls-capture-20261230.md",
+                "docs/planning/bryan-linux-preview-20270101.md",
                 "docs/planning/desktop-demonstration-receipt.md",
                 "docs/planning/desktop-away-integration.md",
                 "docs/planning/rofi-controls-implementation-receipt.md",
@@ -131,7 +132,7 @@ class BuildContracts(unittest.TestCase):
         self.assertIn("Bryan’s Linux", home)
         self.assertIn('lang="zh-Hans">老程的 Linux', home)
         self.assertIn('href="/releases/"', home)
-        self.assertIn("Recorded under the name Niri Plus", home)
+        self.assertIn("Earlier recordings under the name Niri Plus", home)
         self.assertIn("linux.byebyebryan.com/assets/social.png", home)
         self.assertIn("https://github.com/byebyebryan/bryan-linux", home)
         byline = self.output / "assets/fonts/byline.woff2"
@@ -593,6 +594,17 @@ class BuildContracts(unittest.TestCase):
         self.assertIn("documentation sample", agent["method"])
         self.assertIn("full Agent Plus runtime is not installed or exercised", agent_record["processing"])
 
+        # The new preview is a separate still. All published clips and their
+        # supporting records stay exactly as they were before the rename.
+        preview_path = "assets/workspace-preview-800.png"
+        preview = file_records[preview_path]
+        self.assertEqual(preview["source_commit"], "c1e8aadb0c40257b9fb49ada49ca3c50469049b1")
+        self.assertEqual(hashlib.sha256((self.output / preview_path).read_bytes()).hexdigest(), preview["sha256"])
+        self.assertEqual(preview["sha256"], "bb94849f2ae591f3fa6b6ec6fe245f3e41e45a0a5aed56a80f305930c1e63ccd")
+        previous = dict(provenance, files=[item for item in provenance["files"] if item["path"] != preview_path])
+        self.assertEqual(hashlib.sha256(json.dumps(previous, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+                         "9a6810dc0bdefd237e059b693a715d1e3c9ce3b321933af2f64d29f20ff95d5e")
+
         # Keep every media record from 89586c4 and check the retained files byte for byte.
         daily_media = {
             "assets/demo-daily-controls-800.mp4", "assets/demo-daily-controls-800.png",
@@ -608,7 +620,7 @@ class BuildContracts(unittest.TestCase):
             key=lambda item: item["id"],
         )
         old_file_records = sorted(
-            (item for item in provenance["files"] if item["path"] not in daily_media),
+            (item for item in provenance["files"] if item["path"] not in daily_media | {preview_path}),
             key=lambda item: item["path"],
         )
         self.assertEqual(len(old_clips), 14)

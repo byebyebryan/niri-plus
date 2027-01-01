@@ -63,6 +63,7 @@ DEMO_ASSETS = {
 }
 ASSETS |= {"workflow-browser-sidebar-800.png", "workflow-terminal-sidebar-800.png", "workflow-panel-sidebar-800.png", "workflow-controls-sidebar-800.png", "arch-reference/desktop-sidebar-800.png"}
 ASSETS |= {"workflow-browser-daily-800.png", "workflow-terminal-daily-800.png", "workflow-controls-daily-800.png"}
+ASSETS.add("workspace-preview-800.png")
 SWAYNC_DEMO_ASSETS = {
     "assets/demo-desktop-sidebar-800.mp4",
     "assets/workflow-panel-sidebar-800.png",
@@ -113,6 +114,7 @@ PUBLIC_TOOLS = {
 }
 PUBLIC_LOCAL_DOCS = {
     "docs/planning/daily-controls-capture-20261230.md",
+    "docs/planning/bryan-linux-preview-20270101.md",
     "docs/planning/reference-qualification-20261108.md",
     "docs/planning/swaync-reference-sync-20261107.md",
     "docs/planning/swaync-reference-release2-20261114.md",

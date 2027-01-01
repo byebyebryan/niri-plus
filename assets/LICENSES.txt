@@ -228,3 +228,9 @@ and Kitty alongside Rofi with sample devices. Independent applications and
 fonts retain their own licenses. The recording has no audio track.
 Source and measurements: docs/planning/daily-controls-capture-20261230.md
 and assets/provenance.json.
+
+assets/workspace-preview-800.png
+Original full-frame capture, MIT, Copyright 2027 Bryan Bai.
+Chrome and Kitty display local project material in an isolated Niri session.
+The applications and fonts retain their own terms. Capture details are in
+docs/planning/bryan-linux-preview-20270101.md.

@@ -818,6 +818,20 @@
       "source_capture_sha256": "f1e4ad270027f2758b747a57201fc33a109b4ec8904178fc578f47353639ed74",
       "width": 1280,
       "height": 800
+    },
+    {
+      "path": "assets/workspace-preview-800.png",
+      "sha256": "bb94849f2ae591f3fa6b6ec6fe245f3e41e45a0a5aed56a80f305930c1e63ccd",
+      "source": "Unedited grim capture of a private 1280 \u00d7 800 Niri output at scale 1.",
+      "license": "MIT",
+      "description": "The Bryan\u2019s Linux controls guide in Chrome beside a clean preview checkout and its generated export check in Kitty.",
+      "capture_date": "2027-01-01",
+      "capture_utc": "2027-01-01T07:25:25.159674+00:00",
+      "capture_label": "Isolated development preview of Bryan\u2019s Linux 0.14.0",
+      "source_commit": "c1e8aadb0c40257b9fb49ada49ca3c50469049b1",
+      "capture_receipt_path": "docs/planning/bryan-linux-preview-20270101.md",
+      "width": 1280,
+      "height": 800
     }
   ],
   "desktop_demos": {

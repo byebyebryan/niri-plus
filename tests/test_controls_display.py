@@ -10,12 +10,12 @@ from unittest.mock import Mock, patch
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components/desktop/lib"))
-from niri_plus_controls import layout
-from niri_plus_controls.controls import Unavailable
-from niri_plus_controls.display import DisplayBackend, Lights
-from niri_plus_controls.fixture import FixtureDisplay
-from niri_plus_controls.layout import Layout, LayoutError
-from niri_plus_controls.model import OperationRequest, ResultKind, Utility
+from bryan_linux_controls import layout
+from bryan_linux_controls.controls import Unavailable
+from bryan_linux_controls.display import DisplayBackend, Lights
+from bryan_linux_controls.fixture import FixtureDisplay
+from bryan_linux_controls.layout import Layout, LayoutError
+from bryan_linux_controls.model import OperationRequest, ResultKind, Utility
 from test_rofi_controls import callback, initial_app, selected_target, action_row, focused
 
 
@@ -120,7 +120,7 @@ class Backlights(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.runner = Mock()
         self.lights = Lights(self.root, self.runner)
-        self.enterContext(patch("niri_plus_controls.display.shutil.which", return_value="/bin/ddcutil"))
+        self.enterContext(patch("bryan_linux_controls.display.shutil.which", return_value="/bin/ddcutil"))
 
     def connector(self, name="card0-DP-1"):
         path = self.root / "drm" / name
@@ -200,7 +200,7 @@ class Backlights(unittest.TestCase):
         path.mkdir(parents=True)
         (path / "brightness").write_text("10")
         (path / "max_brightness").write_text("40")
-        with patch("niri_plus_controls.display.shutil.which", return_value=None):
+        with patch("bryan_linux_controls.display.shutil.which", return_value=None):
             backend = DisplayBackend(read=Mock(side_effect=LayoutError("Missing Niri")), lights=self.lights)
             panel, = backend.snapshot().targets
             self.assertEqual(panel.status, "25%")

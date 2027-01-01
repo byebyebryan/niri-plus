@@ -11,11 +11,11 @@ LIB = ROOT / "components/desktop/lib"
 import sys
 sys.path.insert(0, str(LIB))
 
-from niri_plus_controls.runtime import MAX_SECRET_BYTES, _output_rows, _password_prompt
+from bryan_linux_controls.runtime import MAX_SECRET_BYTES, _output_rows, _password_prompt
 
 
 class OutputSizingTests(unittest.TestCase):
-    @mock.patch("niri_plus_controls.runtime.subprocess.run")
+    @mock.patch("bryan_linux_controls.runtime.subprocess.run")
     def test_logical_rows_are_bounded_and_query_is_optional(self, run):
         self.assertEqual(_output_rows({}), 5)
         run.assert_not_called()

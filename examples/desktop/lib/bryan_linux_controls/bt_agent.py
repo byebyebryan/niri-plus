@@ -25,7 +25,7 @@ XML = """<node><interface name="org.bluez.Agent1">
 class PairingAgent:
     def __init__(self, peer, owner, device_path):
         self.peer, self.owner, self.device_path = peer, owner, device_path
-        self.path = "/org/niri_plus/Pairing/" + uuid.uuid4().hex
+        self.path = "/org/bryan_linux/Pairing/" + uuid.uuid4().hex
         self.challenge = None
         self.display = ""
         self.error = ""

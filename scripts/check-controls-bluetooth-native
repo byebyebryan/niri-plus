@@ -63,7 +63,7 @@ def stop_process(process):
 
 
 def request(invocation_id, target, action):
-    from niri_plus_controls.model import OperationRequest
+    from bryan_linux_controls.model import OperationRequest
 
     return OperationRequest(
         invocation_id,
@@ -86,7 +86,7 @@ def find_target(backend, kind, *, title=None, state_key=None, state_value=None):
 
 
 def wait_result(backend, pending, accepted, timeout=4.0):
-    from niri_plus_controls.model import ResultKind
+    from bryan_linux_controls.model import ResultKind
 
     deadline = time.monotonic() + timeout
     last = None
@@ -108,7 +108,7 @@ def wait_peer(predicate, timeout=3.0):
 
 
 def wait_display_prompt(backend, pending, timeout=4.0):
-    from niri_plus_controls.model import ResultKind
+    from bryan_linux_controls.model import ResultKind
 
     deadline = time.monotonic() + timeout
     last = None
@@ -126,8 +126,8 @@ def run_proof(lib_dir: Path) -> dict[str, object]:
     sys.path.insert(0, str(lib_dir))
     sys.path.insert(0, str(FIXTURE_DIR))
     from bluez_peer import BluezPeer
-    from niri_plus_controls.bluetooth import BluezBus, BluetoothBackend
-    from niri_plus_controls.model import ActionKind, ResultKind
+    from bryan_linux_controls.bluetooth import BluezBus, BluetoothBackend
+    from bryan_linux_controls.model import ActionKind, ResultKind
 
     bus_process = None
     service = None
@@ -384,12 +384,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--lib-dir", type=Path, default=DEFAULT_LIB_DIR,
-        help="directory containing the niri_plus_controls package (supports installed bundles)",
+        help="directory containing the bryan_linux_controls package (supports installed bundles)",
     )
     parser.add_argument("--output", type=Path, help="write the secret-free JSON proof summary to this file")
     args = parser.parse_args()
-    if not (args.lib_dir / "niri_plus_controls").is_dir():
-        parser.error("--lib-dir must contain a niri_plus_controls package directory")
+    if not (args.lib_dir / "bryan_linux_controls").is_dir():
+        parser.error("--lib-dir must contain a bryan_linux_controls package directory")
     try:
         summary = run_proof(args.lib_dir.resolve())
     except Exception as error:

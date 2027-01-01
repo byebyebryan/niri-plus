@@ -6,10 +6,10 @@ import unittest
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components/desktop/lib"))
-from niri_plus_controls.controls import Unavailable
-from niri_plus_controls.fixture import FixturePower
-from niri_plus_controls.model import OperationRequest, ResultKind, TargetRef, Utility
-from niri_plus_controls.power import PowerBackend
+from bryan_linux_controls.controls import Unavailable
+from bryan_linux_controls.fixture import FixturePower
+from bryan_linux_controls.model import OperationRequest, ResultKind, TargetRef, Utility
+from bryan_linux_controls.power import PowerBackend
 from test_rofi_controls import initial_app, callback, selected_target, action_row, row_info, focused
 
 
@@ -128,7 +128,7 @@ class IdleOverrides(unittest.TestCase):
         import io
         from unittest.mock import patch
         from test_desktop_power import power, POLICY, Child, CLOSED
-        from niri_plus_controls.idle import Overrides
+        from bryan_linux_controls.idle import Overrides
         self.now = 10
         self.lid = "open"
         self.battery = True

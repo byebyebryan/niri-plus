@@ -1,4 +1,4 @@
-# Shared Niri Plus Powerlevel10k configuration.
+# Shared Bryan’s Linux Powerlevel10k configuration.
 
 'builtin' 'local' '-a' 'p10k_config_opts'
 [[ ! -o 'aliases'         ]] || p10k_config_opts+=('aliases')
@@ -118,7 +118,7 @@
   typeset -g POWERLEVEL9K_VCS_CONFLICT_ICON='~'
 
   # Custom segment implementations live outside this file.
-  local custom_segments="$NIRI_PLUS_ZSH_HOME/p10k-custom-segments.zsh"
+  local custom_segments="$BRYAN_LINUX_ZSH_HOME/p10k-custom-segments.zsh"
   [[ -r "$custom_segments" ]] && source "$custom_segments"
 
   typeset -g POWERLEVEL9K_TRANSIENT_PROMPT=always

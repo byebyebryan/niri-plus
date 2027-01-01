@@ -25,15 +25,15 @@ def main():
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     sys.path.insert(0, str(args.lib_dir.resolve()))
-    from niri_plus_controls.audio import AudioBackend
-    from niri_plus_controls.system import Status
-    from niri_plus_controls.model import ActionKind, OperationRequest, ResultKind, Utility
+    from bryan_linux_controls.audio import AudioBackend
+    from bryan_linux_controls.system import Status
+    from bryan_linux_controls.model import ActionKind, OperationRequest, ResultKind, Utility
 
     for binary in ("pipewire", "pipewire-pulse", "pactl", "pacat", "wireplumber"):
         if not shutil.which(binary):
             raise SystemExit(f"Missing isolated proof prerequisite: {binary}")
     checks = []
-    with tempfile.TemporaryDirectory(prefix="niri-plus-audio-native-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="bryan-linux-audio-native-") as temporary:
         root = Path(temporary)
         root.chmod(0o700)
         (root / "pulse").mkdir(mode=0o700)
@@ -269,7 +269,7 @@ context.modules = [
             "server_rerouted_streams": {key: sum(live[key][i] != value for i, value in group.items())
                                         for key, group in observed.items()},
             "library": str(args.lib_dir.resolve()),
-            "audio_sha256": hashlib.sha256((args.lib_dir / "niri_plus_controls/audio.py").read_bytes()).hexdigest(),
+            "audio_sha256": hashlib.sha256((args.lib_dir / "bryan_linux_controls/audio.py").read_bytes()).hexdigest(),
             "cleanup": "All owned service processes stopped; temporary socket tree removed on exit",
         }
         if args.output:

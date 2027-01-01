@@ -35,7 +35,7 @@ def generated_record(spec, data, version, module, generated_from=None, identity_
         "generated_by": GENERATOR,
         "generated_from": generated_from or spec["component"],
         "component_version": version,
-        "source": f"Niri Plus {module} component module",
+        "source": f"Bryan’s Linux {module} component module",
     }
     if "profile" in spec:
         record["profile"] = spec["profile"]
@@ -48,7 +48,7 @@ def generated_record(spec, data, version, module, generated_from=None, identity_
 
 def load_appearance_renderer(root):
     renderer_path = Path(root) / "components/appearance/render.py"
-    spec = importlib.util.spec_from_file_location("niri_plus_public_appearance_renderer", renderer_path)
+    spec = importlib.util.spec_from_file_location("bryan_linux_public_appearance_renderer", renderer_path)
     if spec is None or spec.loader is None:
         raise ValueError("could not load the canonical appearance renderer")
     renderer = importlib.util.module_from_spec(spec)

@@ -7,9 +7,9 @@ from unittest import mock
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components/desktop/lib"))
-from niri_plus_controls.bluetooth import ADAPTER, BATTERY, DEVICE, BluetoothBackend, BluetoothError, BluezBus
-from niri_plus_controls.inventory import PickerInventory
-from niri_plus_controls.model import ActionKind, Availability, OperationRequest, ResultKind
+from bryan_linux_controls.bluetooth import ADAPTER, BATTERY, DEVICE, BluetoothBackend, BluetoothError, BluezBus
+from bryan_linux_controls.inventory import PickerInventory
+from bryan_linux_controls.model import ActionKind, Availability, OperationRequest, ResultKind
 
 
 class OwnedBluezPeer:

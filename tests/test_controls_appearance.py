@@ -24,7 +24,7 @@ class ControlsAppearance(unittest.TestCase):
         self.assertEqual(model["derived"], {"current_background": "#353d30", "current_outline": "#86a26f"})
         self.assertEqual(json.dumps(identity, sort_keys=True), original)
         self.assertEqual(model["fonts"]["ui_font"], selected["ui_font"])
-        theme = artifacts["niri-plus-controls.rasi"]
+        theme = artifacts["bryan-linux-controls.rasi"]
         self.assertTrue(theme.startswith(artifacts["neutral-slate.rasi"]))
         self.assertIn("element selected.active", theme)
         self.assertIn("#86a26f", theme)

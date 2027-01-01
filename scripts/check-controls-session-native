@@ -31,7 +31,7 @@ def start(stack, env, *command, stdout=subprocess.DEVNULL):
 
 def private_profiles(stack, bus):
     from gi.repository import Gio, GLib
-    from niri_plus_controls.power import PROVIDERS
+    from bryan_linux_controls.power import PROVIDERS
     iface, path = PROVIDERS[0]
     xml = f"""<node><interface name="{iface}">
         <property name="ActiveProfile" type="s" access="readwrite"/>
@@ -70,10 +70,10 @@ def private_profiles(stack, bus):
 
 def power_checks(stack, env, temp, desktop, check):
     from gi.repository import Gio, GLib
-    from niri_plus_controls.controls import Unavailable
-    from niri_plus_controls.model import OperationRequest, ResultKind, TargetRef
-    from niri_plus_controls.power import PowerBackend, PowerBus
-    from niri_plus_controls.system import Status
+    from bryan_linux_controls.controls import Unavailable
+    from bryan_linux_controls.model import OperationRequest, ResultKind, TargetRef
+    from bryan_linux_controls.power import PowerBackend, PowerBus
+    from bryan_linux_controls.system import Status
 
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
     checker = PowerBus()
@@ -175,8 +175,8 @@ module.main()
 
 
 def display_checks(stack, env, temp, check):
-    from niri_plus_controls.layout import Guard, Layout, LayoutError
-    from niri_plus_controls.system import Status
+    from bryan_linux_controls.layout import Guard, Layout, LayoutError
+    from bryan_linux_controls.system import Status
     root = Path(env["XDG_CONFIG_HOME"]) / "kanshi"
     root.mkdir()
     (root / "config").write_text('profile standard {\n output winit scale 1.25 position 0,0\n}\n'

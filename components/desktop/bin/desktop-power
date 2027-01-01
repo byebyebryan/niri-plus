@@ -474,13 +474,13 @@ def optional_controls():
     binary = Path(__file__).resolve()
     library = binary.parents[1] / "lib"
     if not (binary.with_name("desktop-power-menu").is_file()
-            and (library / "niri_plus_controls/idle.py").is_file()
+            and (library / "bryan_linux_controls/idle.py").is_file()
             and os.environ.get("DBUS_SESSION_BUS_ADDRESS") and os.environ.get("WAYLAND_DISPLAY")):
         return None
     try:
         from gi.repository import Gio, GLib
         sys.path.insert(0, str(library))
-        from niri_plus_controls import idle
+        from bryan_linux_controls import idle
     except ImportError:
         return None
     try:

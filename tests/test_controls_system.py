@@ -12,9 +12,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components/desktop/lib"))
-from niri_plus_controls import rofi, runtime, system
-from niri_plus_controls.controls import Unavailable
-from niri_plus_controls.model import TargetRef, Utility
+from bryan_linux_controls import rofi, runtime, system
+from bryan_linux_controls.controls import Unavailable
+from bryan_linux_controls.model import TargetRef, Utility
 from test_rofi_controls import callback, initial_app, selected_target, row_info
 
 
@@ -92,9 +92,9 @@ class DirectoryContracts(unittest.TestCase):
         # runner. The private listener never replies, including during cleanup.
         code = textwrap.dedent("""
             from test_rofi_controls import initial_app, callback, selected_target
-            from niri_plus_controls.model import Utility, TargetRef
-            from niri_plus_controls.runtime import RuntimeLease
-            from niri_plus_controls.system import SystemBackend
+            from bryan_linux_controls.model import Utility, TargetRef
+            from bryan_linux_controls.runtime import RuntimeLease
+            from bryan_linux_controls.system import SystemBackend
 
             for _ in range(2):
                 lease = RuntimeLease()

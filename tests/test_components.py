@@ -1,5 +1,6 @@
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import runpy
@@ -19,16 +20,16 @@ def load_script(name, filename):
     return module
 
 
-builder = load_script("niri_plus_component_builder", "build-components.py")
-exporter = load_script("niri_plus_component_exporter", "export-components.py")
+builder = load_script("bryan_linux_component_builder", "build-components.py")
+exporter = load_script("bryan_linux_component_exporter", "export-components.py")
 TEST_COMMIT = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 appearance_spec = importlib.util.spec_from_file_location(
-    "niri_plus_public_appearance_renderer", ROOT / "components/appearance/render.py"
+    "bryan_linux_public_appearance_renderer", ROOT / "components/appearance/render.py"
 )
 appearance = importlib.util.module_from_spec(appearance_spec)
 appearance_spec.loader.exec_module(appearance)
 merge_spec = importlib.util.spec_from_file_location(
-    "niri_plus_public_ini_merge", ROOT / "components/appearance/ini_merge.py"
+    "bryan_linux_public_ini_merge", ROOT / "components/appearance/ini_merge.py"
 )
 ini_merge = importlib.util.module_from_spec(merge_spec)
 merge_spec.loader.exec_module(ini_merge)
@@ -38,8 +39,28 @@ class ComponentContracts(unittest.TestCase):
     def archive(self, directory, name="archive"):
         return builder.build_archive(Path(directory) / name, TEST_COMMIT)[0]
 
+    def test_release_files_are_reproducible_and_describe_the_archive(self):
+        manifest, payloads = builder.manifest_for(ROOT, TEST_COMMIT)
+        # Use an explicit boundary so this still tests the naming change on later releases.
+        modern = dict(manifest, version="0.14.0")
+        one = builder.release_assets(modern, payloads)
+        self.assertEqual(one, builder.release_assets(modern, payloads))
+        name = "bryan-linux-components-0.14.0.tar.gz"
+        self.assertEqual(set(one), {name, "manifest.json", "dependencies.json", "SHA256SUMS"})
+        with tarfile.open(fileobj=io.BytesIO(one[name]), mode="r:gz") as archive:
+            self.assertEqual(archive.extractfile("manifest.json").read(), one["manifest.json"])
+        dependencies = json.loads(one["dependencies.json"])
+        self.assertEqual(dependencies["source_commit"], TEST_COMMIT)
+        self.assertEqual(dependencies["modules"], modern["modules"])
+        self.assertEqual(dependencies["shell_pins"], json.loads(payloads["components/shell/pins.json"]))
+        expected = {key: hashlib.sha256(data).hexdigest() for key, data in one.items() if key != "SHA256SUMS"}
+        self.assertEqual({key: digest for digest, key in
+                          (line.split("  ") for line in one["SHA256SUMS"].decode().splitlines())}, expected)
+        previous = builder.release_assets(dict(manifest, version="0.13.1"), payloads)
+        self.assertEqual(set(previous), {"niri-plus-components-0.13.1.tar.gz"})
+
     def test_archive_is_deterministic_and_manifest_hashes_every_member(self):
-        with tempfile.TemporaryDirectory(prefix="niri-plus-components-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bryan-linux-components-") as temporary:
             root = Path(temporary)
             first = self.archive(root, "first")
             second = self.archive(root, "second")
@@ -87,7 +108,7 @@ class ComponentContracts(unittest.TestCase):
                     self.assertNotIn(b".codex", data)
 
     def test_builder_uses_requested_commit_inventory_bytes_and_modes(self):
-        with tempfile.TemporaryDirectory(prefix="niri-plus-explicit-inputs-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bryan-linux-explicit-inputs-") as temporary:
             base = Path(temporary)
             source = base / "source"
             listed = source / "components/desktop/bin/listed"
@@ -144,7 +165,7 @@ class ComponentContracts(unittest.TestCase):
     def test_cli_reproduces_published_archive_from_release_commit(self):
         catalog = json.loads((ROOT / "data/component-releases.json").read_text())["releases"]
         release = next(entry for entry in catalog if entry["version"] == "0.10.0")
-        with tempfile.TemporaryDirectory(prefix="niri-plus-0100-reproduction-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bryan-linux-0100-reproduction-") as temporary:
             result = subprocess.run([
                 sys.executable, str(ROOT / "scripts/build-components.py"),
                 "--output", temporary, "--source-commit", release["source_commit"],
@@ -156,7 +177,7 @@ class ComponentContracts(unittest.TestCase):
             self.assertEqual(digest, release["manifest_sha256"])
 
     def test_extracted_bundle_renderer_cli_uses_only_its_manifest(self):
-        with tempfile.TemporaryDirectory(prefix="niri-plus-renderer-bundle-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bryan-linux-renderer-bundle-") as temporary:
             base = Path(temporary)
             bundle = self.archive(base)
             extracted = base / "extracted"
@@ -201,7 +222,7 @@ class ComponentContracts(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(data).hexdigest(), record["sha256"])
 
     def test_bad_commit_and_nonempty_output_are_rejected(self):
-        with tempfile.TemporaryDirectory(prefix="niri-plus-components-errors-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bryan-linux-components-errors-") as temporary:
             output = Path(temporary) / "output"
             with self.assertRaisesRegex(ValueError, "full lowercase 40-character"):
                 builder.build_archive(output, "not-a-commit")
@@ -242,7 +263,7 @@ class ComponentContracts(unittest.TestCase):
         for item in shell_exports:
             record = records[item["path"]]
             self.assertEqual(record["module"], "shell")
-            self.assertEqual(record["source"], "Niri Plus shell component module")
+            self.assertEqual(record["source"], "Bryan’s Linux shell component module")
 
         appearance_exports = metadata["appearance_exports"]
         self.assertEqual({item["path"] for item in appearance_exports}, {
@@ -255,7 +276,7 @@ class ComponentContracts(unittest.TestCase):
             "examples/theme/swaync.css",
             "examples/kitty/neutral-slate.conf",
             "examples/theme/controls-appearance.json",
-            "examples/theme/niri-plus-controls.rasi",
+            "examples/theme/bryan-linux-controls.rasi",
         })
         for item in appearance_exports:
             record = records[item["path"]]
@@ -263,7 +284,7 @@ class ComponentContracts(unittest.TestCase):
             self.assertEqual(record["module"], "appearance")
             self.assertEqual(record["generated_by"], "scripts/export-components.py")
             self.assertEqual(record["generated_from"], f"components/appearance/render.py#{item['artifact']}")
-            self.assertEqual(record["source"], "Niri Plus appearance component module")
+            self.assertEqual(record["source"], "Bryan’s Linux appearance component module")
             self.assertEqual(record["identity_sha256"], hashlib.sha256((ROOT / "design/identity.json").read_bytes()).hexdigest())
 
         helper = next(item for item in metadata["exports"] if item["path"] == "examples/login/derive-theme.py")
@@ -313,8 +334,15 @@ class ComponentContracts(unittest.TestCase):
         original_path = ROOT / "design/history/neutral-slate-pre-black-workspace.json"
         original = json.loads(original_path.read_text())
         legacy_artifacts = appearance.render(original)
+        # Preserve the original golden bytes after accounting for exactly the
+        # two branding differences in the current renderer.
+        normalized = legacy_artifacts.copy()
+        normalized["niri-plus-controls.rasi"] = normalized.pop("bryan-linux-controls.rasi")
+        normalized["kitty-neutral-slate.conf"] = normalized["kitty-neutral-slate.conf"].replace(
+            "# Bryan’s Linux / Neutral Slate", "# Niri Plus / Neutral Slate", 1
+        )
         fingerprint = hashlib.sha256()
-        for name, data in sorted(legacy_artifacts.items()):
+        for name, data in sorted(normalized.items()):
             fingerprint.update(name.encode() + b"\0" + data.encode() + b"\0")
         self.assertEqual(
             fingerprint.hexdigest(),
@@ -374,7 +402,7 @@ class ComponentContracts(unittest.TestCase):
 
     def test_sddm_derivation_returns_marker_free_immutable_core(self):
         identity = json.loads((ROOT / "design/identity.json").read_text())
-        with tempfile.TemporaryDirectory(prefix="niri-plus-sddm-source-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bryan-linux-sddm-source-") as temporary:
             source = Path(temporary) / "upstream"
             source.mkdir()
             (source / "Main.qml").write_text('color: "#1e1e2e"\nerror: "#f38ba8"\n')
@@ -384,7 +412,7 @@ class ComponentContracts(unittest.TestCase):
             self.assertEqual(result, again)
             self.assertEqual(result["name"], "niri-neutral-" + result["sha256"][:12])
             self.assertEqual(len(result["files"]), 3)
-            self.assertNotIn(".niri-plus-theme.json", result["files"])
+            self.assertNotIn(".bryan-linux-theme.json", result["files"])
             self.assertIn(b"#202020", result["files"]["Main.qml"])
             self.assertIn(b"placeholderTextColor: \"#999999\"", result["files"]["UserField.qml"])
             self.assertEqual((source / "Main.qml").read_text(), 'color: "#1e1e2e"\nerror: "#f38ba8"\n')
@@ -401,7 +429,7 @@ class ComponentContracts(unittest.TestCase):
             "direction": selected,
             "terminal": raw_identity["terminal"],
         }
-        with tempfile.TemporaryDirectory(prefix="niri-plus-standalone-greeter-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bryan-linux-standalone-greeter-") as temporary:
             base = Path(temporary)
             isolated = base / "downloaded"
             isolated.mkdir()
@@ -424,8 +452,8 @@ class ComponentContracts(unittest.TestCase):
             themes = list(output.iterdir())
             self.assertEqual(len(themes), 1)
             theme = themes[0]
-            marker = json.loads((theme / ".niri-plus-theme.json").read_text())
-            self.assertEqual(marker["owner"], "niri-plus-example")
+            marker = json.loads((theme / ".bryan-linux-theme.json").read_text())
+            self.assertEqual(marker["owner"], "bryan-linux-example")
             self.assertEqual(theme.name, "niri-neutral-" + marker["sha256"][:12])
             self.assertEqual(len([path for path in theme.rglob("*") if path.is_file()]), 4)
             self.assertIn("Font=Noto Sans\nFontSize=11\n", (theme / "theme.conf.user").read_text())

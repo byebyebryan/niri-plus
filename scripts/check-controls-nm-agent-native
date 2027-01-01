@@ -33,8 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LIB_DIR = ROOT / "components/desktop/lib"
 PEER_FIXTURE = ROOT / "tests/fixtures/controls_nm/agent_manager_peer.py"
 BUS_NAME = "org.freedesktop.NetworkManager"
-PROBE_PATH = "/org/niri_plus/ControlsTestProbe"
-PROBE_INTERFACE = "org.niri_plus.ControlsTestProbe"
+PROBE_PATH = "/org/bryan_linux/ControlsTestProbe"
+PROBE_INTERFACE = "org.bryan_linux.ControlsTestProbe"
 SECRET_AGENT_PATH = "/org/freedesktop/NetworkManager/SecretAgent"
 SECRET_AGENT_INTERFACE = "org.freedesktop.NetworkManager.SecretAgent"
 MAX_WAIT_SECONDS = 4.0
@@ -63,14 +63,14 @@ def load_gi(lib_dir: Path):
         gi.require_version("NM", "1.0")
         from gi.repository import Gio, GLib, NM
 
-        from niri_plus_controls.model import OperationRequest, PendingRef, ResultKind, TargetRef, Utility
-        from niri_plus_controls.nm_agent import (
+        from bryan_linux_controls.model import OperationRequest, PendingRef, ResultKind, TargetRef, Utility
+        from bryan_linux_controls.nm_agent import (
             NetworkSecretAgent,
             SecretStoreError,
             WIFI_PSK_KEY,
             WIFI_SECURITY_SETTING,
         )
-        from niri_plus_controls.nm_bus import dedicated_bus_connection, load_nm_modules
+        from bryan_linux_controls.nm_bus import dedicated_bus_connection, load_nm_modules
     except Exception as error:
         raise CheckFailure("python-bindings-or-library") from error
     return (
@@ -388,7 +388,7 @@ class AgentHarness:
 
         try:
             self.agent = NetworkSecretAgent(
-                identifier=f"org.niri_plus.rofi.native.{suffix}.{uuid.uuid4().hex}",
+                identifier=f"org.bryan_linux.rofi.native.{suffix}.{uuid.uuid4().hex}",
                 dbus_connection=self.connection,
                 secret_store=store,
                 expected_uuid=connection_uuid,
@@ -830,7 +830,7 @@ def pipe_stream(password: str):
 def run_backend_check(peer: PrivateBus, components, *, secret_flags: int, fail_store: bool, checks: list[str]) -> None:
     Gio, GLib, NM, OperationRequest, _PendingRef, ResultKind, _TargetRef, Utility, _NetworkBackend, _Agent, SecretStoreError, psk_key, setting_name, _connect, load_nm_modules = components
     try:
-        from niri_plus_controls.network import NetworkBackend
+        from bryan_linux_controls.network import NetworkBackend
     except Exception as error:
         raise CheckFailure("network-backend-import") from error
     connection_uuid = str(uuid.uuid4())
@@ -847,7 +847,7 @@ def run_backend_check(peer: PrivateBus, components, *, secret_flags: int, fail_s
     backend = NetworkBackend(
         client=client,
         bus_address=peer.address,
-        runtime=__import__("niri_plus_controls.nm_bus", fromlist=["GLibRuntime"]).GLibRuntime(runtime),
+        runtime=__import__("bryan_linux_controls.nm_bus", fromlist=["GLibRuntime"]).GLibRuntime(runtime),
         secret_store=store,
         username="native-checker",
         timeout=2.5,
@@ -918,7 +918,7 @@ def write_report(output: Path | None, report: dict) -> None:
 def parse_args(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lib-dir", type=Path, default=DEFAULT_LIB_DIR,
-                        help="component library directory containing niri_plus_controls")
+                        help="component library directory containing bryan_linux_controls")
     parser.add_argument("--output", type=Path,
                         help="optional new/empty evidence directory; only redacted JSON is written")
     return parser.parse_args(argv)

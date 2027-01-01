@@ -42,8 +42,8 @@ def inside(args):
                                for key, old in zip(("net", "mnt", "uts"), args.inside)):
         raise SystemExit("Refusing native proof outside the owned namespaces")
     sys.path.insert(0, str(args.lib_dir.resolve()))
-    from niri_plus_controls.network import NetworkBackend
-    from niri_plus_controls.model import OperationRequest, ResultKind
+    from bryan_linux_controls.network import NetworkBackend
+    from bryan_linux_controls.model import OperationRequest, ResultKind
 
     checks = []
     def verify(label, value):

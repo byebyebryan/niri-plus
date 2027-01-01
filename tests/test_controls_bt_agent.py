@@ -20,7 +20,7 @@ except (ImportError, ValueError) as error:
 LIB = Path(__file__).resolve().parents[1] / "components/desktop/lib"
 sys.path.insert(0, str(LIB))
 
-from niri_plus_controls.bt_agent import AGENT_INTERFACE, PairingAgent
+from bryan_linux_controls.bt_agent import AGENT_INTERFACE, PairingAgent
 
 
 class FakeConnection:

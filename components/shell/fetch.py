@@ -71,7 +71,7 @@ def read_pins() -> list[dict[str, str]]:
 
 
 def download(url: str, destination: Path) -> str:
-    request = Request(url, headers={"User-Agent": "niri-plus-terminal-fetch/1"})
+    request = Request(url, headers={"User-Agent": "bryan-linux-terminal-fetch/1"})
     digest = hashlib.sha256()
     total = 0
     with urlopen(request, timeout=30) as response, destination.open("xb") as output:
@@ -223,7 +223,7 @@ def install(
             raise ValueError("dependency-only mode requires all four pinned trees, including Powerlevel10k")
     destination = safe_destination(str(destination))
     destination.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=".niri-plus-terminal-fetch-", dir=destination.parent))
+    stage = Path(tempfile.mkdtemp(prefix=".bryan-linux-terminal-fetch-", dir=destination.parent))
     created_destination = False
     try:
         if dependencies_only:

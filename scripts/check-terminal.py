@@ -133,10 +133,10 @@ def isolated_zsh_env(env: dict[str, str], *, ambient_fpath: str | None = None) -
         return env
     return env | {
         "FPATH": ambient_fpath or TEST_COMPLETION_FPATH,
-        "NIRI_PLUS_TEST_COMPLETION_FPATH": TEST_COMPLETION_FPATH,
-        "NIRI_PLUS_TEST_COMPLETION_FPATH_ROOT": str(TEST_COMPLETION_FPATH_ROOT),
-        "NIRI_PLUS_TEST_COMPINIT_PATH": str(TEST_COMPINIT_PATH),
-        "NIRI_PLUS_TEST_COMPAUDIT_PATH": str(TEST_COMPAUDIT_PATH),
+        "BRYAN_LINUX_TEST_COMPLETION_FPATH": TEST_COMPLETION_FPATH,
+        "BRYAN_LINUX_TEST_COMPLETION_FPATH_ROOT": str(TEST_COMPLETION_FPATH_ROOT),
+        "BRYAN_LINUX_TEST_COMPINIT_PATH": str(TEST_COMPINIT_PATH),
+        "BRYAN_LINUX_TEST_COMPAUDIT_PATH": str(TEST_COMPAUDIT_PATH),
     }
 
 
@@ -149,7 +149,7 @@ def zsh_run(
 ) -> subprocess.CompletedProcess[str]:
     isolated_env = isolated_zsh_env(env, ambient_fpath=ambient_fpath)
     if TEST_COMPLETION_FPATH:
-        code = 'fpath=("${(@s.:.)NIRI_PLUS_TEST_COMPLETION_FPATH}")\n' + code
+        code = 'fpath=("${(@s.:.)BRYAN_LINUX_TEST_COMPLETION_FPATH}")\n' + code
     result = subprocess.run([zsh, "-c", code], text=True, capture_output=True, env=isolated_env, timeout=20)
     if result.returncode:
         raise AssertionError(f"zsh failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
@@ -165,18 +165,18 @@ def check_isolated_completion_fpath(zsh: str, bundle: Path, home: Path, xdg: Pat
         "HOME": str(home),
         "XDG_STATE_HOME": str(xdg / "audit-state"),
         "XDG_CACHE_HOME": str(xdg / "audit-cache"),
-        "NIRI_PLUS_TEST_UNSAFE_FPATH": str(unsafe_fpath),
+        "BRYAN_LINUX_TEST_UNSAFE_FPATH": str(unsafe_fpath),
         "ZSH_FORCE_FULL_PROMPT": "1",
     }
     code = f'''source "{TERMINAL / 'init.zsh'}"
-niri_plus_shell_init
+bryan_linux_shell_init
 (( $+functions[compdef] == 1 )) || exit 71
 (( $+functions[compaudit] == 1 )) || exit 72
-[[ "$functions_source[compinit]" == "$NIRI_PLUS_TEST_COMPINIT_PATH" ]] || exit 73
-[[ "$functions_source[compaudit]" == "$NIRI_PLUS_TEST_COMPAUDIT_PATH" ]] || exit 74
-(( ${{fpath[(Ie)$NIRI_PLUS_TEST_UNSAFE_FPATH]}} == 0 )) || exit 75
+[[ "$functions_source[compinit]" == "$BRYAN_LINUX_TEST_COMPINIT_PATH" ]] || exit 73
+[[ "$functions_source[compaudit]" == "$BRYAN_LINUX_TEST_COMPAUDIT_PATH" ]] || exit 74
+(( ${{fpath[(Ie)$BRYAN_LINUX_TEST_UNSAFE_FPATH]}} == 0 )) || exit 75
 for directory in $fpath; do
-  [[ "$directory" == "$NIRI_PLUS_TEST_COMPLETION_FPATH_ROOT"/* ]] || exit 76
+  [[ "$directory" == "$BRYAN_LINUX_TEST_COMPLETION_FPATH_ROOT"/* ]] || exit 76
 done
 compaudit >/dev/null 2>&1 || exit 77
 print -r -- ISOLATED_COMPAUDIT_OK
@@ -498,16 +498,16 @@ def check_interactive_watcher(zsh: str, bundle: Path, home: Path, xdg: Path) -> 
         ("powerlevel10k", "powerlevel10k.zsh-theme", "powerlevel10k"),
     ):
         path = install / "plugins" / directory / file
-        content = f'print -r -- {label} >> "$NIRI_PLUS_TEST_PLUGIN_ORDER"\n'
+        content = f'print -r -- {label} >> "$BRYAN_LINUX_TEST_PLUGIN_ORDER"\n'
         if label == "powerlevel10k":
             content += "function p10k { : }\n"
         put(path, content)
     (install / ".zshrc").write_text(
-        f'''fpath=("${{(@s.:.)NIRI_PLUS_TEST_COMPLETION_FPATH}}")
-function niri_plus_shell_pre_init() {{ print -r -- pre >> "$NIRI_PLUS_TEST_PLUGIN_ORDER"; }}
+        f'''fpath=("${{(@s.:.)BRYAN_LINUX_TEST_COMPLETION_FPATH}}")
+function bryan_linux_shell_pre_init() {{ print -r -- pre >> "$BRYAN_LINUX_TEST_PLUGIN_ORDER"; }}
 source "{install / 'zshrc'}"
-niri_plus_shell_init
-niri_plus_shell_finish
+bryan_linux_shell_init
+bryan_linux_shell_finish
 '''
     )
 
@@ -522,19 +522,19 @@ niri_plus_shell_finish
     (test_bin / "mv").symlink_to(mv)
     put(
         test_bin / "sleep",
-        "#!/bin/sh\nprintf '%s\\n' \"$$\" >> \"$NIRI_PLUS_TEST_SLEEP_PID_FILE\"\nexec "
+        "#!/bin/sh\nprintf '%s\\n' \"$$\" >> \"$BRYAN_LINUX_TEST_SLEEP_PID_FILE\"\nexec "
         + sleep
         + ' "$@"\n',
         executable=True,
     )
     put(
         test_bin / "zoxide",
-        "#!/bin/sh\nprintf '%s\\n' zoxide >> \"$NIRI_PLUS_TEST_PLUGIN_ORDER\"\nprintf '%s\\n' 'typeset -g NIRI_PLUS_TEST_ZOXIDE=1'\n",
+        "#!/bin/sh\nprintf '%s\\n' zoxide >> \"$BRYAN_LINUX_TEST_PLUGIN_ORDER\"\nprintf '%s\\n' 'typeset -g BRYAN_LINUX_TEST_ZOXIDE=1'\n",
         executable=True,
     )
     put(
         test_bin / "fzf",
-        "#!/bin/sh\n[ \"$1\" = --zsh ] && { printf '%s\\n' fzf >> \"$NIRI_PLUS_TEST_PLUGIN_ORDER\"; printf '%s\\n' 'typeset -g NIRI_PLUS_TEST_FZF=1'; }\n",
+        "#!/bin/sh\n[ \"$1\" = --zsh ] && { printf '%s\\n' fzf >> \"$BRYAN_LINUX_TEST_PLUGIN_ORDER\"; printf '%s\\n' 'typeset -g BRYAN_LINUX_TEST_FZF=1'; }\n",
         executable=True,
     )
     sleep_log = bundle / "sleep-pids"
@@ -549,8 +549,8 @@ niri_plus_shell_finish
             "PATH": str(test_bin),
             "ZSH_RIGHT_PROMPT_REFRESH_INTERVAL": "0.08",
             "ZSH_FORCE_FULL_PROMPT": "1",
-            "NIRI_PLUS_TEST_PLUGIN_ORDER": str(bundle / "interactive-plugin-order"),
-            "NIRI_PLUS_TEST_SLEEP_PID_FILE": str(sleep_log),
+            "BRYAN_LINUX_TEST_PLUGIN_ORDER": str(bundle / "interactive-plugin-order"),
+            "BRYAN_LINUX_TEST_SLEEP_PID_FILE": str(sleep_log),
         }
     )
     pid, fd = pty.fork()
@@ -568,16 +568,16 @@ niri_plus_shell_finish
                 except OSError:
                     break
         require(sleep_log.exists(), f"interactive prompt did not start refresh worker: {output.decode(errors='replace')}")
-        os.write(fd, b"print -r -- NIRI_PLUS_TEST_READY\n")
+        os.write(fd, b"print -r -- BRYAN_LINUX_TEST_READY\n")
         marker_deadline = time.monotonic() + 5
-        while time.monotonic() < marker_deadline and b"NIRI_PLUS_TEST_READY" not in output:
+        while time.monotonic() < marker_deadline and b"BRYAN_LINUX_TEST_READY" not in output:
             ready, _, _ = select.select([fd], [], [], 0.1)
             if ready:
                 try:
                     output.extend(os.read(fd, 8192))
                 except OSError:
                     break
-        require(b"NIRI_PLUS_TEST_READY" in output, "interactive shell did not accept a test command")
+        require(b"BRYAN_LINUX_TEST_READY" in output, "interactive shell did not accept a test command")
         os.write(fd, b"exit\n")
         output.extend(wait_for_shell(pid, fd, 8))
         pid = -1
@@ -644,7 +644,7 @@ def check_pty_session_cleanup(zsh: str, bundle: Path, home: Path) -> int:
     job_pid_file = bundle / "pty-cleanup-job-pid"
     put(
         test_bin / "sleep",
-        "#!/bin/sh\ntrap '' TERM\nprintf '%s\\n' \"$$\" > \"$NIRI_PLUS_TEST_CLEANUP_JOB_PID_FILE\"\nexec "
+        "#!/bin/sh\ntrap '' TERM\nprintf '%s\\n' \"$$\" > \"$BRYAN_LINUX_TEST_CLEANUP_JOB_PID_FILE\"\nexec "
         + sleep
         + ' "$@"\n',
         executable=True,
@@ -652,7 +652,7 @@ def check_pty_session_cleanup(zsh: str, bundle: Path, home: Path) -> int:
     env = os.environ.copy() | {
         "HOME": str(home),
         "PATH": f"{test_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}",
-        "NIRI_PLUS_TEST_CLEANUP_JOB_PID_FILE": str(job_pid_file),
+        "BRYAN_LINUX_TEST_CLEANUP_JOB_PID_FILE": str(job_pid_file),
     }
 
     pid, fd = pty.fork()
@@ -661,8 +661,8 @@ def check_pty_session_cleanup(zsh: str, bundle: Path, home: Path) -> int:
     identity = pty_session_identity(pid)
     try:
         require(identity is not None, "could not capture the private PTY session identity")
-        os.write(fd, b"trap '' TERM\nsleep 60 &\nprint -r -- NIRI_PLUS_PTY_CLEANUP_READY\n")
-        pty_read_until(fd, b"NIRI_PLUS_PTY_CLEANUP_READY", 3, "cleanup fixture shell did not accept its job")
+        os.write(fd, b"trap '' TERM\nsleep 60 &\nprint -r -- BRYAN_LINUX_PTY_CLEANUP_READY\n")
+        pty_read_until(fd, b"BRYAN_LINUX_PTY_CLEANUP_READY", 3, "cleanup fixture shell did not accept its job")
         deadline = time.monotonic() + 3
         while not job_pid_file.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -740,7 +740,7 @@ def check_watcher_mode_transitions(zsh: str, bundle: Path, home: Path, xdg: Path
     finish_log = bundle / "transition-finish-log"
     put(
         plugin_root / "zsh-syntax-highlighting" / "zsh-syntax-highlighting.zsh",
-        'print -r -- finish >> "$NIRI_PLUS_TEST_FINISH_LOG"\n',
+        'print -r -- finish >> "$BRYAN_LINUX_TEST_FINISH_LOG"\n',
     )
 
     test_bin = bundle / "transition-bin"
@@ -754,15 +754,15 @@ def check_watcher_mode_transitions(zsh: str, bundle: Path, home: Path, xdg: Path
     (test_bin / "mv").symlink_to(mv)
     put(
         test_bin / "sleep",
-        "#!/bin/sh\nprintf '%s\\n' \"$$\" >> \"$NIRI_PLUS_TEST_SLEEP_PID_FILE\"\nexec "
+        "#!/bin/sh\nprintf '%s\\n' \"$$\" >> \"$BRYAN_LINUX_TEST_SLEEP_PID_FILE\"\nexec "
         + sleep
         + ' "$@"\n',
         executable=True,
     )
 
     (install / ".zshrc").write_text(
-        f'''fpath=("${{(@s.:.)NIRI_PLUS_TEST_COMPLETION_FPATH}}")
-function niri_plus_test_hook_count() {{
+        f'''fpath=("${{(@s.:.)BRYAN_LINUX_TEST_COMPLETION_FPATH}}")
+function bryan_linux_test_hook_count() {{
   local hook_type="$1" function_name="$2" hook
   local -a hooks=()
   local -i count=0
@@ -772,14 +772,14 @@ function niri_plus_test_hook_count() {{
   done
   print -r -- "$count"
 }}
-function precmd() {{ print -r -- NIRI_PLUS_TRANSITION_PROMPT_READY; }}
+function precmd() {{ print -r -- BRYAN_LINUX_TRANSITION_PROMPT_READY; }}
 source "{install / 'init.zsh'}"
 ZSH_FORCE_FULL_PROMPT=1
-niri_plus_shell_init
-niri_plus_shell_finish
-niri_plus_shell_finish
-[[ "$(niri_plus_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 81
-[[ "$(niri_plus_test_hook_count line-finish _rp_line_finish)" == 1 ]] || exit 82
+bryan_linux_shell_init
+bryan_linux_shell_finish
+bryan_linux_shell_finish
+[[ "$(bryan_linux_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 81
+[[ "$(bryan_linux_test_hook_count line-finish _rp_line_finish)" == 1 ]] || exit 82
 '''
     )
 
@@ -792,13 +792,13 @@ niri_plus_shell_finish
             "XDG_CONFIG_HOME": str(xdg / "transition-config"),
             "XDG_STATE_HOME": str(xdg / "transition-state"),
             "XDG_CACHE_HOME": str(xdg / "transition-cache"),
-            "NIRI_PLUS_ZSH_PLUGIN_DIR": str(plugin_root),
-            "NIRI_PLUS_ZSH_THEME_DIR": str(plugin_root),
-            "NIRI_PLUS_ZSH_AGENT_HISTORY": "skip",
+            "BRYAN_LINUX_ZSH_PLUGIN_DIR": str(plugin_root),
+            "BRYAN_LINUX_ZSH_THEME_DIR": str(plugin_root),
+            "BRYAN_LINUX_ZSH_AGENT_HISTORY": "skip",
             "ZSH_FORCE_FULL_PROMPT": "1",
             "ZSH_RIGHT_PROMPT_REFRESH_INTERVAL": "0.08",
-            "NIRI_PLUS_TEST_FINISH_LOG": str(finish_log),
-            "NIRI_PLUS_TEST_SLEEP_PID_FILE": str(sleep_log),
+            "BRYAN_LINUX_TEST_FINISH_LOG": str(finish_log),
+            "BRYAN_LINUX_TEST_SLEEP_PID_FILE": str(sleep_log),
             "PATH": str(test_bin),
         }
     )
@@ -809,7 +809,7 @@ niri_plus_shell_finish
     identity = pty_session_identity(pid)
     checks = 0
     try:
-        pty_read_until(fd, b"NIRI_PLUS_TRANSITION_PROMPT_READY", 8, "human watcher did not reach its first prompt")
+        pty_read_until(fd, b"BRYAN_LINUX_TRANSITION_PROMPT_READY", 8, "human watcher did not reach its first prompt")
         initial_count = wait_for_sleep_log_growth(sleep_log, 0, "initial human mode")
         require(finish_log.read_text().splitlines() == ["finish"], "initial finish was not idempotent")
         checks += 2
@@ -818,18 +818,18 @@ niri_plus_shell_finish
             # One compound command emits precmd only after the entire transition.
             # Separate interactive lines can expose a prompt before finish runs.
             os.write(fd, ("{\n" + command + "\n}\n").encode())
-            pty_read_until(fd, b"NIRI_PLUS_TRANSITION_PROMPT_READY", 5, context)
+            pty_read_until(fd, b"BRYAN_LINUX_TRANSITION_PROMPT_READY", 5, context)
 
         run_to_prompt(
-            '''export NIRI_PLUS_AGENT_TOOL=1
+            '''export BRYAN_LINUX_AGENT_TOOL=1
 ZSH_FORCE_FULL_PROMPT=
-NIRI_PLUS_ZSH_AGENT_HISTORY=skip
-niri_plus_shell_init
-niri_plus_shell_finish
-[[ "$NIRI_PLUS_SHELL_MODE" == agent && "$__NIRI_PLUS_SHELL_INITIALIZED_MODE" == agent ]] || exit 83
-[[ -z "${__NIRI_PLUS_SHELL_FINISHED:-}" ]] || exit 84
-[[ "$(niri_plus_test_hook_count line-init _rp_line_init)" == 0 ]] || exit 85
-[[ "$(niri_plus_test_hook_count line-finish _rp_line_finish)" == 0 ]] || exit 86''',
+BRYAN_LINUX_ZSH_AGENT_HISTORY=skip
+bryan_linux_shell_init
+bryan_linux_shell_finish
+[[ "$BRYAN_LINUX_SHELL_MODE" == agent && "$__BRYAN_LINUX_SHELL_INITIALIZED_MODE" == agent ]] || exit 83
+[[ -z "${__BRYAN_LINUX_SHELL_FINISHED:-}" ]] || exit 84
+[[ "$(bryan_linux_test_hook_count line-init _rp_line_init)" == 0 ]] || exit 85
+[[ "$(bryan_linux_test_hook_count line-finish _rp_line_finish)" == 0 ]] || exit 86''',
             "skip agent transition did not return to an agent prompt",
         )
         stable_count = require_sleep_log_stable(sleep_log, "skip agent transition")
@@ -837,18 +837,18 @@ niri_plus_shell_finish
         checks += 3
 
         run_to_prompt(
-            '''unset NIRI_PLUS_AGENT_TOOL
+            '''unset BRYAN_LINUX_AGENT_TOOL
 ZSH_FORCE_FULL_PROMPT=1
-NIRI_PLUS_ZSH_AGENT_HISTORY=skip
-niri_plus_shell_init
-[[ "$NIRI_PLUS_SHELL_MODE" == human && "$__NIRI_PLUS_SHELL_INITIALIZED_MODE" == human ]] || exit 87
-[[ -z "${__NIRI_PLUS_SHELL_FINISHED:-}" ]] || exit 88
-[[ "$(niri_plus_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 89
-[[ "$(niri_plus_test_hook_count line-finish _rp_line_finish)" == 1 ]] || exit 90
-niri_plus_shell_init
-[[ "$(niri_plus_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 91
-niri_plus_shell_finish
-niri_plus_shell_finish''',
+BRYAN_LINUX_ZSH_AGENT_HISTORY=skip
+bryan_linux_shell_init
+[[ "$BRYAN_LINUX_SHELL_MODE" == human && "$__BRYAN_LINUX_SHELL_INITIALIZED_MODE" == human ]] || exit 87
+[[ -z "${__BRYAN_LINUX_SHELL_FINISHED:-}" ]] || exit 88
+[[ "$(bryan_linux_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 89
+[[ "$(bryan_linux_test_hook_count line-finish _rp_line_finish)" == 1 ]] || exit 90
+bryan_linux_shell_init
+[[ "$(bryan_linux_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 91
+bryan_linux_shell_finish
+bryan_linux_shell_finish''',
             "human re-entry after skip did not restore one watcher",
         )
         stable_count = wait_for_sleep_log_growth(sleep_log, stable_count, "human re-entry after skip")
@@ -857,17 +857,17 @@ niri_plus_shell_finish''',
 
         legacy_history = home / "legacy-history" / "history"
         run_to_prompt(
-            f'''export NIRI_PLUS_AGENT_TOOL=1
+            f'''export BRYAN_LINUX_AGENT_TOOL=1
 ZSH_FORCE_FULL_PROMPT=
-NIRI_PLUS_ZSH_AGENT_HISTORY=legacy
-NIRI_PLUS_ZSH_HISTORY_FILE="{legacy_history}"
-niri_plus_shell_init
-niri_plus_shell_finish
-[[ "$NIRI_PLUS_SHELL_MODE" == agent && "$__NIRI_PLUS_SHELL_INITIALIZED_MODE" == agent ]] || exit 92
+BRYAN_LINUX_ZSH_AGENT_HISTORY=legacy
+BRYAN_LINUX_ZSH_HISTORY_FILE="{legacy_history}"
+bryan_linux_shell_init
+bryan_linux_shell_finish
+[[ "$BRYAN_LINUX_SHELL_MODE" == agent && "$__BRYAN_LINUX_SHELL_INITIALIZED_MODE" == agent ]] || exit 92
 [[ "$HISTFILE" == "{legacy_history}" ]] || exit 93
-[[ -z "${{__NIRI_PLUS_SHELL_FINISHED:-}}" ]] || exit 94
-[[ "$(niri_plus_test_hook_count line-init _rp_line_init)" == 0 ]] || exit 95
-[[ "$(niri_plus_test_hook_count line-finish _rp_line_finish)" == 0 ]] || exit 96''',
+[[ -z "${{__BRYAN_LINUX_SHELL_FINISHED:-}}" ]] || exit 94
+[[ "$(bryan_linux_test_hook_count line-init _rp_line_init)" == 0 ]] || exit 95
+[[ "$(bryan_linux_test_hook_count line-finish _rp_line_finish)" == 0 ]] || exit 96''',
             "legacy agent transition did not return to an agent prompt",
         )
         stable_count = require_sleep_log_stable(sleep_log, "legacy agent transition")
@@ -876,18 +876,18 @@ niri_plus_shell_finish
         checks += 3
 
         run_to_prompt(
-            '''unset NIRI_PLUS_AGENT_TOOL NIRI_PLUS_ZSH_HISTORY_FILE
+            '''unset BRYAN_LINUX_AGENT_TOOL BRYAN_LINUX_ZSH_HISTORY_FILE
 ZSH_FORCE_FULL_PROMPT=1
-NIRI_PLUS_ZSH_AGENT_HISTORY=skip
-niri_plus_shell_init
-[[ "$NIRI_PLUS_SHELL_MODE" == human && "$__NIRI_PLUS_SHELL_INITIALIZED_MODE" == human ]] || exit 97
-[[ -z "${__NIRI_PLUS_SHELL_FINISHED:-}" ]] || exit 98
-[[ "$(niri_plus_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 99
-[[ "$(niri_plus_test_hook_count line-finish _rp_line_finish)" == 1 ]] || exit 100
-niri_plus_shell_init
-[[ "$(niri_plus_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 101
-niri_plus_shell_finish
-niri_plus_shell_finish''',
+BRYAN_LINUX_ZSH_AGENT_HISTORY=skip
+bryan_linux_shell_init
+[[ "$BRYAN_LINUX_SHELL_MODE" == human && "$__BRYAN_LINUX_SHELL_INITIALIZED_MODE" == human ]] || exit 97
+[[ -z "${__BRYAN_LINUX_SHELL_FINISHED:-}" ]] || exit 98
+[[ "$(bryan_linux_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 99
+[[ "$(bryan_linux_test_hook_count line-finish _rp_line_finish)" == 1 ]] || exit 100
+bryan_linux_shell_init
+[[ "$(bryan_linux_test_hook_count line-init _rp_line_init)" == 1 ]] || exit 101
+bryan_linux_shell_finish
+bryan_linux_shell_finish''',
             "human re-entry after legacy did not restore one watcher",
         )
         stable_count = wait_for_sleep_log_growth(sleep_log, stable_count, "human re-entry after legacy")
@@ -935,15 +935,15 @@ def check_shell_api(zsh: str, bundle: Path, home: Path, xdg: Path) -> int:
         "TERM_PROGRAM": "",
         "XDG_STATE_HOME": str(source_state),
         "XDG_CACHE_HOME": str(source_cache),
-        "NIRI_PLUS_ZSH_AGENT_HISTORY": "skip",
+        "BRYAN_LINUX_ZSH_AGENT_HISTORY": "skip",
     }
     source_code = f'''PROMPT=before-source
 RPROMPT=before-right
 source "{TERMINAL / 'init.zsh'}"
-niri_plus_shell_finish
-[[ $+functions[niri_plus_shell_init] == 1 && $+functions[niri_plus_shell_finish] == 1 ]] || exit 61
+bryan_linux_shell_finish
+[[ $+functions[bryan_linux_shell_init] == 1 && $+functions[bryan_linux_shell_finish] == 1 ]] || exit 61
 [[ "$PROMPT" == before-source && "$RPROMPT" == before-right ]] || exit 62
-[[ -z "${{NIRI_PLUS_SHELL_MODE:-}}" && -z "${{NIRI_PLUS_ZSH_HOME:-}}" ]] || exit 63
+[[ -z "${{BRYAN_LINUX_SHELL_MODE:-}}" && -z "${{BRYAN_LINUX_ZSH_HOME:-}}" ]] || exit 63
 [[ ! -e "$XDG_STATE_HOME" && ! -e "$XDG_CACHE_HOME" ]] || exit 64
 print -r -- SOURCE_ONLY_API_OK
 '''
@@ -954,23 +954,23 @@ print -r -- SOURCE_ONLY_API_OK
     caller = bundle / "outer-caller.zsh"
     caller.write_text(
         f'''source "{TERMINAL / 'init.zsh'}"
-niri_plus_shell_init
-niri_plus_shell_finish
-[[ "$NIRI_PLUS_SHELL_MODE" == agent ]] || print -r -- OUTER_MODE_FAILURE
-[[ "$NIRI_PLUS_SHELL_MODE" == agent ]] && return
+bryan_linux_shell_init
+bryan_linux_shell_finish
+[[ "$BRYAN_LINUX_SHELL_MODE" == agent ]] || print -r -- OUTER_MODE_FAILURE
+[[ "$BRYAN_LINUX_SHELL_MODE" == agent ]] && return
 print -r -- HUMAN_ONLY_SECTION_RAN
 '''
     )
     caller_env = source_env | {
-        "NIRI_PLUS_AGENT_TOOL": "1",
-        "NIRI_PLUS_ZSH_AGENT_HISTORY": "skip",
+        "BRYAN_LINUX_AGENT_TOOL": "1",
+        "BRYAN_LINUX_ZSH_AGENT_HISTORY": "skip",
         "ZSH_FORCE_FULL_PROMPT": "",
         "ZSH_FORCE_SIMPLE_PROMPT": "",
     }
     result = zsh_run(zsh, f'source "{caller}"; print -r -- OUTER_CALLER_CONTINUED', caller_env)
     require("OUTER_CALLER_CONTINUED" in result.stdout, "outer .zshrc did not continue after its own return")
     require("HUMAN_ONLY_SECTION_RAN" not in result.stdout and "OUTER_MODE_FAILURE" not in result.stdout, "agent shell ran caller-owned human hooks")
-    require(not (source_state / "zsh").exists() and not (source_cache / "niri-plus-zsh").exists(), "agent skip mode initialized history or completion")
+    require(not (source_state / "zsh").exists() and not (source_cache / "bryan-linux-zsh").exists(), "agent skip mode initialized history or completion")
     checks += 3
 
     override_home = bundle / "override-home"
@@ -981,31 +981,31 @@ print -r -- HUMAN_ONLY_SECTION_RAN
         "TERM_PROGRAM": "",
         "XDG_STATE_HOME": str(xdg / "override-state"),
         "XDG_CACHE_HOME": str(xdg / "override-cache"),
-        "NIRI_PLUS_AGENT_TOOL": "1",
-        "NIRI_PLUS_SHELL_MODE": "stale-exported-value",
-        "NIRI_PLUS_ZSH_AGENT_HISTORY": "skip",
-        "NIRI_PLUS_ZSH_PLUGIN_DIR": "",
-        "NIRI_PLUS_ZSH_THEME_DIR": "",
-        "NIRI_PLUS_ZSH_HISTORY_FILE": "",
-        "NIRI_PLUS_ZSH_COMPDUMP": "",
+        "BRYAN_LINUX_AGENT_TOOL": "1",
+        "BRYAN_LINUX_SHELL_MODE": "stale-exported-value",
+        "BRYAN_LINUX_ZSH_AGENT_HISTORY": "skip",
+        "BRYAN_LINUX_ZSH_PLUGIN_DIR": "",
+        "BRYAN_LINUX_ZSH_THEME_DIR": "",
+        "BRYAN_LINUX_ZSH_HISTORY_FILE": "",
+        "BRYAN_LINUX_ZSH_COMPDUMP": "",
         "ZSH_FORCE_FULL_PROMPT": "1",
         "ZSH_FORCE_SIMPLE_PROMPT": "1",
     }
     override_code = f'''source "{TERMINAL / 'init.zsh'}"
-niri_plus_shell_init
-[[ "$NIRI_PLUS_SHELL_MODE" == human ]] || exit 65
-[[ "${{(t)NIRI_PLUS_SHELL_MODE}}" != *export* ]] || exit 66
-[[ "$NIRI_PLUS_ZSH_HOME" == "{TERMINAL}" ]] || exit 67
-[[ "$NIRI_PLUS_ZSH_PLUGIN_DIR" == "$NIRI_PLUS_ZSH_HOME/plugins" ]] || exit 68
-[[ "$NIRI_PLUS_ZSH_THEME_DIR" == "$NIRI_PLUS_ZSH_PLUGIN_DIR" ]] || exit 69
-[[ "$NIRI_PLUS_ZSH_HISTORY_FILE" == "$XDG_STATE_HOME/zsh/history" ]] || exit 70
-[[ "$NIRI_PLUS_ZSH_COMPDUMP" == "$XDG_CACHE_HOME/niri-plus-zsh/zcompdump-$ZSH_VERSION" ]] || exit 71
+bryan_linux_shell_init
+[[ "$BRYAN_LINUX_SHELL_MODE" == human ]] || exit 65
+[[ "${{(t)BRYAN_LINUX_SHELL_MODE}}" != *export* ]] || exit 66
+[[ "$BRYAN_LINUX_ZSH_HOME" == "{TERMINAL}" ]] || exit 67
+[[ "$BRYAN_LINUX_ZSH_PLUGIN_DIR" == "$BRYAN_LINUX_ZSH_HOME/plugins" ]] || exit 68
+[[ "$BRYAN_LINUX_ZSH_THEME_DIR" == "$BRYAN_LINUX_ZSH_PLUGIN_DIR" ]] || exit 69
+[[ "$BRYAN_LINUX_ZSH_HISTORY_FILE" == "$XDG_STATE_HOME/zsh/history" ]] || exit 70
+[[ "$BRYAN_LINUX_ZSH_COMPDUMP" == "$XDG_CACHE_HOME/bryan-linux-zsh/zcompdump-$ZSH_VERSION" ]] || exit 71
 ZSH_FORCE_FULL_PROMPT=
 ZSH_FORCE_SIMPLE_PROMPT=1
-unset NIRI_PLUS_AGENT_TOOL
-niri_plus_shell_init
-[[ "$NIRI_PLUS_SHELL_MODE" == agent && "$PROMPT" == '%m%# ' ]] || exit 72
-print -r -- MODE_OVERRIDES_OK:${{NIRI_PLUS_SHELL_MODE}}:${{(t)NIRI_PLUS_SHELL_MODE}}
+unset BRYAN_LINUX_AGENT_TOOL
+bryan_linux_shell_init
+[[ "$BRYAN_LINUX_SHELL_MODE" == agent && "$PROMPT" == '%m%# ' ]] || exit 72
+print -r -- MODE_OVERRIDES_OK:${{BRYAN_LINUX_SHELL_MODE}}:${{(t)BRYAN_LINUX_SHELL_MODE}}
 '''
     result = zsh_run(zsh, override_code, override_env)
     require("MODE_OVERRIDES_OK:agent:scalar" in result.stdout, "mode overrides or non-exported computed mode changed")
@@ -1016,14 +1016,14 @@ print -r -- MODE_OVERRIDES_OK:${{NIRI_PLUS_SHELL_MODE}}:${{(t)NIRI_PLUS_SHELL_MO
         "HOME": str(bundle / "compdump-home"),
         "XDG_CACHE_HOME": str(bundle / "unused-cache"),
         "XDG_STATE_HOME": str(bundle / "compdump-state"),
-        "NIRI_PLUS_ZSH_COMPDUMP": str(explicit_compdump),
+        "BRYAN_LINUX_ZSH_COMPDUMP": str(explicit_compdump),
         "ZSH_FORCE_FULL_PROMPT": "1",
     }
     result = zsh_run(
         zsh,
         f'''source "{TERMINAL / 'init.zsh'}"
-niri_plus_shell_init
-[[ "$NIRI_PLUS_ZSH_COMPDUMP" == "{explicit_compdump}" ]] || exit 73
+bryan_linux_shell_init
+[[ "$BRYAN_LINUX_ZSH_COMPDUMP" == "{explicit_compdump}" ]] || exit 73
 [[ "$ZSH_CACHE_DIR" == "{explicit_compdump.parent}" ]] || exit 74
 print -r -- EXPLICIT_COMPDUMP_OK
 ''',
@@ -1036,9 +1036,9 @@ print -r -- EXPLICIT_COMPDUMP_OK
 
     legacy_history = override_home / ".local/state/zsh/history"
     legacy_env = source_env | {
-        "NIRI_PLUS_AGENT_TOOL": "1",
-        "NIRI_PLUS_ZSH_AGENT_HISTORY": "legacy",
-        "NIRI_PLUS_ZSH_HISTORY_FILE": str(legacy_history),
+        "BRYAN_LINUX_AGENT_TOOL": "1",
+        "BRYAN_LINUX_ZSH_AGENT_HISTORY": "legacy",
+        "BRYAN_LINUX_ZSH_HISTORY_FILE": str(legacy_history),
         "ZSH_FORCE_FULL_PROMPT": "",
         "ZSH_FORCE_SIMPLE_PROMPT": "",
         "XDG_STATE_HOME": str(xdg / "legacy-state"),
@@ -1046,7 +1046,7 @@ print -r -- EXPLICIT_COMPDUMP_OK
     }
     result = zsh_run(
         zsh,
-        f'source "{TERMINAL / "zshrc"}"; print -r -- "LEGACY:$NIRI_PLUS_SHELL_MODE:$HISTFILE"',
+        f'source "{TERMINAL / "zshrc"}"; print -r -- "LEGACY:$BRYAN_LINUX_SHELL_MODE:$HISTFILE"',
         legacy_env,
     )
     require(f"LEGACY:agent:{legacy_history}" in result.stdout, "legacy agent history path was not preserved")
@@ -1076,11 +1076,11 @@ def main() -> int:
         require(project["archive_url"].endswith(project["commit"]), f"archive is not commit-pinned: {project['name']}")
     checks += 4
 
-    fetcher = load_module("niri_plus_terminal_fetch", TERMINAL / "fetch.py")
-    session = load_module("niri_plus_desktop_session", DESKTOP / "desktop-session-menu")
-    ready = load_module("niri_plus_desktop_ready", DESKTOP / "desktop-session-ready")
+    fetcher = load_module("bryan_linux_terminal_fetch", TERMINAL / "fetch.py")
+    session = load_module("bryan_linux_desktop_session", DESKTOP / "desktop-session-menu")
+    ready = load_module("bryan_linux_desktop_ready", DESKTOP / "desktop-session-ready")
 
-    with tempfile.TemporaryDirectory(prefix="niri-plus-terminal-check-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="bryan-linux-terminal-check-") as temporary:
         global TEST_COMPLETION_FPATH, TEST_COMPLETION_FPATH_ROOT, TEST_COMPINIT_PATH, TEST_COMPAUDIT_PATH
         base = Path(temporary)
         home = base / "home"
@@ -1118,7 +1118,7 @@ def main() -> int:
                 raise AssertionError("fetcher accepted a path outside HOME")
             checks += 3
 
-        for path in ("examples/desktop/niri-plus-network.desktop", "examples/desktop/niri-plus-bluetooth.desktop", "examples/desktop/niri-plus-audio.desktop", "examples/desktop/niri-plus-session.desktop"):
+        for path in ("examples/desktop/niri-plus-network.desktop", "examples/desktop/niri-plus-bluetooth.desktop", "examples/desktop/niri-plus-audio.desktop", "examples/desktop/bryan-linux-session.desktop"):
             parser = configparser.ConfigParser(interpolation=None)
             parser.read(ROOT / path)
             entry = parser["Desktop Entry"]
@@ -1195,14 +1195,14 @@ def main() -> int:
                 "HOME": str(home),
                 "XDG_STATE_HOME": str(xdg / "agent-state"),
                 "XDG_CACHE_HOME": str(xdg / "agent-cache"),
-                "NIRI_PLUS_AGENT_TOOL": "1",
-                "NIRI_PLUS_TERMINAL_RC": str(TERMINAL / "zshrc"),
+                "BRYAN_LINUX_AGENT_TOOL": "1",
+                "BRYAN_LINUX_TERMINAL_RC": str(TERMINAL / "zshrc"),
                 "ZSH_FORCE_FULL_PROMPT": "",
             }
         )
-        result = zsh_run(zsh, 'source "$NIRI_PLUS_TERMINAL_RC"; print -r -- "AGENT:$PROMPT:$+functions[compdef]:$+functions[_rp_start_timer]"', agent_env)
+        result = zsh_run(zsh, 'source "$BRYAN_LINUX_TERMINAL_RC"; print -r -- "AGENT:$PROMPT:$+functions[compdef]:$+functions[_rp_start_timer]"', agent_env)
         require("AGENT:%m%# :0:0" in result.stdout, "agent shell did not take the simple early return")
-        require(not (xdg / "agent-state/zsh").exists() and not (xdg / "agent-cache/niri-plus-zsh").exists(), "agent shell created full-shell state")
+        require(not (xdg / "agent-state/zsh").exists() and not (xdg / "agent-cache/bryan-linux-zsh").exists(), "agent shell created full-shell state")
         checks += 2
 
         # Build a tiny plugin fixture; this verifies startup order without
@@ -1218,7 +1218,7 @@ def main() -> int:
             ("zsh-syntax-highlighting", "zsh-syntax-highlighting.zsh", "syntax"),
             ("powerlevel10k", "powerlevel10k.zsh-theme", "powerlevel10k"),
         ):
-            content = f'print -r -- {label} >> "$NIRI_PLUS_TEST_PLUGIN_ORDER"\n'
+            content = f'print -r -- {label} >> "$BRYAN_LINUX_TEST_PLUGIN_ORDER"\n'
             if label == "powerlevel10k":
                 content += "function p10k { : }\n"
             put(install / "plugins" / directory / file, content)
@@ -1230,13 +1230,13 @@ def main() -> int:
         require(mkdir is not None and mv is not None, "mkdir and mv are required for isolated startup")
         (test_bin / "mkdir").symlink_to(mkdir)
         (test_bin / "mv").symlink_to(mv)
-        put(test_bin / "zoxide", "#!/bin/sh\nprintf '%s\\n' zoxide >> \"$NIRI_PLUS_TEST_PLUGIN_ORDER\"\nprintf '%s\\n' 'typeset -g NIRI_PLUS_TEST_ZOXIDE=1'\n", executable=True)
-        put(test_bin / "fzf", "#!/bin/sh\n[ \"$1\" = --zsh ] && { printf '%s\\n' fzf >> \"$NIRI_PLUS_TEST_PLUGIN_ORDER\"; printf '%s\\n' 'typeset -g NIRI_PLUS_TEST_FZF=1'; }\n", executable=True)
+        put(test_bin / "zoxide", "#!/bin/sh\nprintf '%s\\n' zoxide >> \"$BRYAN_LINUX_TEST_PLUGIN_ORDER\"\nprintf '%s\\n' 'typeset -g BRYAN_LINUX_TEST_ZOXIDE=1'\n", executable=True)
+        put(test_bin / "fzf", "#!/bin/sh\n[ \"$1\" = --zsh ] && { printf '%s\\n' fzf >> \"$BRYAN_LINUX_TEST_PLUGIN_ORDER\"; printf '%s\\n' 'typeset -g BRYAN_LINUX_TEST_FZF=1'; }\n", executable=True)
         (install / ".zshrc").write_text(
-            f'''function niri_plus_shell_pre_init() {{ print -r -- pre >> "$NIRI_PLUS_TEST_PLUGIN_ORDER"; }}
+            f'''function bryan_linux_shell_pre_init() {{ print -r -- pre >> "$BRYAN_LINUX_TEST_PLUGIN_ORDER"; }}
 source "{install / 'zshrc'}"
-niri_plus_shell_init
-niri_plus_shell_finish
+bryan_linux_shell_init
+bryan_linux_shell_finish
 '''
         )
         proc = bundle / "proc"
@@ -1263,28 +1263,28 @@ niri_plus_shell_finish
                 "XDG_CONFIG_HOME": str(xdg / "human-config"),
                 "XDG_STATE_HOME": str(xdg / "human-state"),
                 "XDG_CACHE_HOME": str(xdg / "human-cache"),
-                "NIRI_PLUS_PROC_ROOT": str(proc),
-                "NIRI_PLUS_SYS_ROOT": str(sysroot),
-                "NIRI_PLUS_TEST_PLUGIN_ORDER": str(plugin_order),
+                "BRYAN_LINUX_PROC_ROOT": str(proc),
+                "BRYAN_LINUX_SYS_ROOT": str(sysroot),
+                "BRYAN_LINUX_TEST_PLUGIN_ORDER": str(plugin_order),
                 "PATH": str(test_bin),
                 "ZSH_FORCE_FULL_PROMPT": "1",
             }
         )
-        code = f'''function niri_plus_shell_pre_init() {{ print -r -- pre >> "$NIRI_PLUS_TEST_PLUGIN_ORDER"; }}
+        code = f'''function bryan_linux_shell_pre_init() {{ print -r -- pre >> "$BRYAN_LINUX_TEST_PLUGIN_ORDER"; }}
 source "{install / 'init.zsh'}"
-niri_plus_shell_init
-print -r -- private-cli-integration >> "$NIRI_PLUS_TEST_PLUGIN_ORDER"
-niri_plus_shell_finish
-niri_plus_shell_finish
-[[ "$NIRI_PLUS_SHELL_MODE" == human && "${{(t)NIRI_PLUS_SHELL_MODE}}" != *export* ]] || exit 61
-[[ "$NIRI_PLUS_ZSH_HOME" == "{install}" ]] || exit 62
-[[ "$NIRI_PLUS_ZSH_PLUGIN_DIR" == "$NIRI_PLUS_ZSH_HOME/plugins" ]] || exit 63
-[[ "$NIRI_PLUS_ZSH_THEME_DIR" == "$NIRI_PLUS_ZSH_PLUGIN_DIR" ]] || exit 64
-[[ "$NIRI_PLUS_ZSH_COMPDUMP" == "$XDG_CACHE_HOME/niri-plus-zsh/zcompdump-$ZSH_VERSION" ]] || exit 65
+bryan_linux_shell_init
+print -r -- private-cli-integration >> "$BRYAN_LINUX_TEST_PLUGIN_ORDER"
+bryan_linux_shell_finish
+bryan_linux_shell_finish
+[[ "$BRYAN_LINUX_SHELL_MODE" == human && "${{(t)BRYAN_LINUX_SHELL_MODE}}" != *export* ]] || exit 61
+[[ "$BRYAN_LINUX_ZSH_HOME" == "{install}" ]] || exit 62
+[[ "$BRYAN_LINUX_ZSH_PLUGIN_DIR" == "$BRYAN_LINUX_ZSH_HOME/plugins" ]] || exit 63
+[[ "$BRYAN_LINUX_ZSH_THEME_DIR" == "$BRYAN_LINUX_ZSH_PLUGIN_DIR" ]] || exit 64
+[[ "$BRYAN_LINUX_ZSH_COMPDUMP" == "$XDG_CACHE_HOME/bryan-linux-zsh/zcompdump-$ZSH_VERSION" ]] || exit 65
 _detect_memory || exit 31
 (( __p10k_mem_pct == 70 )) || exit 32
 _detect_cpu && exit 33
-print -r -- 'cpu 200 0 200 800 0 0 0 0' > "$NIRI_PLUS_PROC_ROOT/stat"
+print -r -- 'cpu 200 0 200 800 0 0 0 0' > "$BRYAN_LINUX_PROC_ROOT/stat"
 _detect_cpu || exit 34
 (( __p10k_cpu_pct == 100 )) || exit 35
 [[ "$__p10k_cpu_freq_str" == 3.3G ]] || exit 36
@@ -1303,7 +1303,7 @@ _detect_battery || exit 40
 (( HISTSIZE == 100000 && SAVEHIST == 100000 )) || exit 59
 [[ "$(bindkey '^[[A')" == *history-substring-search-up* ]] || exit 60
 (( $+functions[compdef] == 1 )) || exit 43
-[[ "$NIRI_PLUS_TEST_FZF" == 1 && "$NIRI_PLUS_TEST_ZOXIDE" == 1 ]] || exit 44
+[[ "$BRYAN_LINUX_TEST_FZF" == 1 && "$BRYAN_LINUX_TEST_ZOXIDE" == 1 ]] || exit 44
 (( $+functions[_rp_start_timer] == 0 )) || exit 45
 _p10k_color_for info >/dev/null; (( __p10k_color == 7 )) || exit 46
 _p10k_color_for normal >/dev/null; (( __p10k_color == 15 )) || exit 47
@@ -1345,13 +1345,13 @@ print -r -- "HUMAN:$POWERLEVEL9K_DIR_FOREGROUND:$POWERLEVEL9K_VCS_CLEAN_FOREGROU
         shutil.copyfile(TERMINAL / "init.zsh", missing_install / "init.zsh")
         shutil.copyfile(TERMINAL / "p10k.zsh", missing_install / "p10k.zsh")
         shutil.copyfile(TERMINAL / "p10k-custom-segments.zsh", missing_install / "p10k-custom-segments.zsh")
-        missing_env = shell_env | {"PATH": str(test_bin / "empty-path"), "NIRI_PLUS_TEST_PLUGIN_ORDER": str(bundle / "missing-order")}
+        missing_env = shell_env | {"PATH": str(test_bin / "empty-path"), "BRYAN_LINUX_TEST_PLUGIN_ORDER": str(bundle / "missing-order")}
         (test_bin / "empty-path").mkdir()
         expose_zsh_audit_commands(test_bin / "empty-path")
         (test_bin / "empty-path" / "mkdir").symlink_to(mkdir)
         empty_sys = bundle / "empty-sys"
         empty_sys.mkdir()
-        missing_env["NIRI_PLUS_SYS_ROOT"] = str(empty_sys)
+        missing_env["BRYAN_LINUX_SYS_ROOT"] = str(empty_sys)
         missing_code = f'''source "{missing_install / 'zshrc'}"
 [[ -r "$HISTFILE" || -d "$ZSH_STATE_DIR" ]] || exit 51
 _detect_memory || exit 52

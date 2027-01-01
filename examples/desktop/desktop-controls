@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from niri_plus_controls.runtime import common_main
+from bryan_linux_controls.runtime import common_main
 
 
 if __name__ == "__main__":

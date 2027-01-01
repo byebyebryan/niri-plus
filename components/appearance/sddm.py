@@ -171,14 +171,14 @@ def derive(source, output, identity):
     if output.exists() or output.is_symlink():
         raise ValueError("Choose a new output directory; existing paths are preserved")
     result = derive_sddm_theme(source, identity)
-    marker = (json.dumps({"owner": "niri-plus-example", "sha256": result["sha256"]}) + "\n").encode()
+    marker = (json.dumps({"owner": "bryan-linux-example", "sha256": result["sha256"]}) + "\n").encode()
     output.mkdir(parents=True)
     destination = output / result["name"]
     for relative, data in result["files"].items():
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    (destination / ".niri-plus-theme.json").write_bytes(marker)
+    (destination / ".bryan-linux-theme.json").write_bytes(marker)
     return destination
 
 

@@ -28,7 +28,7 @@ LIB = ROOT / "components/desktop/lib"
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(ROOT / "components/appearance"))
 
-from niri_plus_controls.model import Utility
+from bryan_linux_controls.model import Utility
 
 
 SENTINEL = b"fakesecretneverpersist9xq"
@@ -215,9 +215,9 @@ def write_appearance(temp):
     spec.loader.exec_module(module)
     identity = json.loads((ROOT / "design/identity.json").read_text())
     artifacts = module.render(identity)
-    theme = Path(temp) / "niri-plus-controls.rasi"
+    theme = Path(temp) / "bryan-linux-controls.rasi"
     appearance = Path(temp) / "controls-appearance.json"
-    theme.write_text(artifacts["niri-plus-controls.rasi"])
+    theme.write_text(artifacts["bryan-linux-controls.rasi"])
     appearance.write_text(artifacts["controls-appearance.json"])
     return theme, appearance
 
@@ -522,7 +522,7 @@ def finish_menu(process, trace, stderr, stderr_stream, xtest, env, *, expected_e
         message="owned Rofi process cleanup on the private display",
     )
     wait_for(
-        lambda: not any(entry.name.startswith("invocation-") for entry in Path(env["XDG_RUNTIME_DIR"], "niri-plus-controls").iterdir()),
+        lambda: not any(entry.name.startswith("invocation-") for entry in Path(env["XDG_RUNTIME_DIR"], "bryan-linux-controls").iterdir()),
         timeout=3,
         message="private invocation directory cleanup",
     )
@@ -1113,7 +1113,7 @@ def main():
     binary = Path(rofi).resolve()
     version = subprocess.run([str(binary), "-version"], capture_output=True, text=True, timeout=5, check=True).stdout.strip()
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-    with (nullcontext(str(args.output.resolve())) if args.output else tempfile.TemporaryDirectory(prefix="niri-plus-rofi-native-")) as temp, tempfile.TemporaryDirectory(prefix="npc-runtime-") as runtime_temp:
+    with (nullcontext(str(args.output.resolve())) if args.output else tempfile.TemporaryDirectory(prefix="bryan-linux-rofi-native-")) as temp, tempfile.TemporaryDirectory(prefix="npc-runtime-") as runtime_temp:
         temp = Path(temp)
         home = temp / "home"
         runtime = Path(runtime_temp)

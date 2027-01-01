@@ -12,7 +12,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 FETCHER_PATH = ROOT / "components/shell/fetch.py"
-spec = importlib.util.spec_from_file_location("niri_plus_shell_fetcher", FETCHER_PATH)
+spec = importlib.util.spec_from_file_location("bryan_linux_shell_fetcher", FETCHER_PATH)
 fetcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fetcher)
 
@@ -46,7 +46,7 @@ def archive_for(project, destination):
 
 class ShellDependencyFetcher(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="niri-plus-shell-fetch-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="bryan-linux-shell-fetch-")
         self.addCleanup(self.temporary.cleanup)
         self.base = Path(self.temporary.name)
         self.home = self.base / "home"
@@ -104,7 +104,7 @@ class ShellDependencyFetcher(unittest.TestCase):
         self.addCleanup(self.root_patch.stop)
 
     def test_dependencies_only_leaf_has_pins_receipt_all_trees_and_no_shell_config(self):
-        destination = self.home / "niri-plus-zsh-dependencies"
+        destination = self.home / "bryan-linux-zsh-dependencies"
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
             installed = fetcher.main(["--dependencies-only", str(destination)])
         self.assertEqual(installed, 0)
@@ -144,7 +144,7 @@ class ShellDependencyFetcher(unittest.TestCase):
         self.assertFalse(forbidden & {path.name for path in destination.iterdir()})
 
     def test_regular_installer_still_copies_the_portable_starter_files(self):
-        destination = self.home / "niri-plus-zsh-bundle"
+        destination = self.home / "bryan-linux-zsh-bundle"
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
             installed = fetcher.install(destination)
         self.assertEqual(installed, destination)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a deterministic archive of the explicitly listed Niri Plus modules."""
+"""Build a deterministic archive of the explicitly listed Bryan’s Linux modules."""
 
 import argparse
 import gzip
@@ -14,7 +14,7 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 METADATA = "components/metadata.json"
 SOURCE_COMMIT = re.compile(r"[0-9a-f]{40}\Z")
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")
+VERSION = re.compile(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}\Z")
 GIT_FILE_MODES = {b"100644": 0o644, b"100755": 0o755}
 
 
@@ -120,8 +120,12 @@ def manifest_for(root, source_commit):
     return manifest, payloads
 
 
+def json_bytes(data):
+    return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
 def archive_bytes(manifest, payloads):
-    manifest_data = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    manifest_data = json_bytes(manifest)
     tar_stream = io.BytesIO()
     with tarfile.open(fileobj=tar_stream, mode="w", format=tarfile.USTAR_FORMAT) as archive:
         members = [("manifest.json", manifest_data, 0o644)]
@@ -144,6 +148,33 @@ def archive_bytes(manifest, payloads):
     return compressed.getvalue()
 
 
+def release_assets(manifest, payloads):
+    """Return deterministic release files using only committed component inputs."""
+    version = manifest["version"]
+    legacy = tuple(map(int, version.split("."))) < (0, 14, 0)
+    name = "niri-plus" if legacy else "bryan-linux"
+    filename = f"{name}-components-{version}.tar.gz"
+    assets = {filename: archive_bytes(manifest, payloads)}
+    if legacy:
+        return assets
+
+    # Runtime requirements describe external owners. Only the optional shell
+    # plugins are fetched by a bundled helper and have archive digests here.
+    pins = json.loads(payloads["components/shell/pins.json"])
+    assets["manifest.json"] = json_bytes(manifest)
+    assets["dependencies.json"] = json_bytes({
+        "schema_version": 1,
+        "version": version,
+        "source_commit": manifest["source_commit"],
+        "modules": manifest["modules"],
+        "shell_pins": pins,
+    })
+    assets["SHA256SUMS"] = "".join(
+        f"{hashlib.sha256(assets[path]).hexdigest()}  {path}\n" for path in sorted(assets)
+    ).encode("ascii")
+    return assets
+
+
 def build_archive(output, source_commit, root=ROOT):
     manifest, payloads = manifest_for(root, source_commit)
     output = Path(output).expanduser()
@@ -155,10 +186,11 @@ def build_archive(output, source_commit, root=ROOT):
     else:
         output.mkdir(parents=True)
 
-    target = output / f"niri-plus-components-{manifest['version']}.tar.gz"
-    data = archive_bytes(manifest, payloads)
-    target.write_bytes(data)
-    return target, hashlib.sha256(data).hexdigest()
+    assets = release_assets(manifest, payloads)
+    for name, content in assets.items():
+        (output / name).write_bytes(content)
+    archive = next(name for name in assets if name.endswith(".tar.gz"))
+    return output / archive, hashlib.sha256(assets[archive]).hexdigest()
 
 
 def main():

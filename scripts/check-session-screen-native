@@ -32,11 +32,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SUSPEND = ROOT / "components/desktop/bin/desktop-suspend"
 SESSION_MENU = ROOT / "components/desktop/bin/desktop-session-menu"
 NIRI = Path("/usr/bin/niri")
-APP_ID = "org.niri-plus.session"
-APP_TITLE = "Niri Plus Session"
+APP_ID = "org.bryan-linux.session"
+APP_TITLE = "Bryan’s Linux Session"
 OCR_LANGUAGE = "eng"
 OCR_DATA_DIR = None
-OUTPUT_PARENT = Path.home() / ".local/state/niri-plus-lab/session-screen-implementation-6ydn7rso"
+OUTPUT_PARENT = Path.home() / ".local/state/bryan-linux-lab/session-screen-implementation-6ydn7rso"
 WIDTH = 1280
 HEIGHT = 900
 
@@ -1320,7 +1320,7 @@ def main() -> int:
     global OCR_LANGUAGE, OCR_DATA_DIR
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path,
-                        default=Path.home() / ".local/state/niri-plus-lab/session-screen-check/native-screen-check")
+                        default=Path.home() / ".local/state/bryan-linux-lab/session-screen-check/native-screen-check")
     parser.add_argument("--smoke", action="store_true",
                         help="run only private compositor startup, real GTK grid, keyboard countdown selection, and Escape")
     parser.add_argument("--ocr-language", default="eng", help="installed Tesseract language used for visible-text checks")

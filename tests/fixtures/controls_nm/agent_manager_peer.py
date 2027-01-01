@@ -23,7 +23,7 @@ AGENT_MANAGER_XML = """
     </method>
     <method name='Unregister'/>
   </interface>
-  <interface name='org.niri_plus.ControlsTestProbe'>
+  <interface name='org.bryan_linux.ControlsTestProbe'>
     <method name='GetStatus'>
       <arg type='s' direction='out'/>
       <arg type='u' direction='out'/>
@@ -84,7 +84,7 @@ AGENT_MANAGER_XML = """
 
 BUS_NAME = "org.freedesktop.NetworkManager"
 AGENT_PATH = "/org/freedesktop/NetworkManager/AgentManager"
-PROBE_PATH = "/org/niri_plus/ControlsTestProbe"
+PROBE_PATH = "/org/bryan_linux/ControlsTestProbe"
 SECRET_AGENT_PATH = "/org/freedesktop/NetworkManager/SecretAgent"
 SECRET_AGENT_INTERFACE = "org.freedesktop.NetworkManager.SecretAgent"
 
@@ -100,7 +100,7 @@ def main(address: str) -> int:
         raise RuntimeError("private NetworkManager name could not be acquired")
     node = Gio.DBusNodeInfo.new_for_xml(AGENT_MANAGER_XML)
     manager = next(i for i in node.interfaces if i.name == "org.freedesktop.NetworkManager.AgentManager")
-    probe = next(i for i in node.interfaces if i.name == "org.niri_plus.ControlsTestProbe")
+    probe = next(i for i in node.interfaces if i.name == "org.bryan_linux.ControlsTestProbe")
     registrations: dict[str, str] = {}
     last_identifier = ""
     register_count = 0
@@ -118,7 +118,7 @@ def main(address: str) -> int:
         nonlocal last_agent_method, last_agent_error_name, last_agent_error_class
         owners = [owner for owner, registered_id in registrations.items() if registered_id == identifier]
         if len(owners) != 1:
-            invocation.return_dbus_error("org.niri_plus.Probe.AgentUnavailable", "No unique registered agent matches this identifier")
+            invocation.return_dbus_error("org.bryan_linux.Probe.AgentUnavailable", "No unique registered agent matches this identifier")
             return
         secret_call_counts[method] += 1
         last_agent_method = method
@@ -152,7 +152,7 @@ def main(address: str) -> int:
                     last_agent_error_class = "other-no-secrets"
                 else:
                     last_agent_error_class = "other-agent-error"
-                invocation.return_dbus_error("org.niri_plus.Probe.AgentCallFailed", "The registered agent rejected this request")
+                invocation.return_dbus_error("org.bryan_linux.Probe.AgentCallFailed", "The registered agent rejected this request")
 
         connection.call(
             owners[0], SECRET_AGENT_PATH, SECRET_AGENT_INTERFACE, method, parameters,
@@ -175,43 +175,43 @@ def main(address: str) -> int:
                 method_unreg_count += 1
                 invocation.return_value(GLib.Variant("()", ()))
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "GetStatus":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "GetStatus":
             invocation.return_value(GLib.Variant("(suuu)", (
                 last_identifier, register_count, unregister_count, len(registrations),
             )))
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "GetRegistrations":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "GetRegistrations":
             invocation.return_value(GLib.Variant("(a{ss})", (dict(registrations),)))
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "GetCounters":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "GetCounters":
             invocation.return_value(GLib.Variant("(uuuuu)", (
                 register_count, unregister_count, method_unreg_count, owner_loss_count,
                 sum(secret_call_counts.values()),
             )))
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "GetPeerPid":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "GetPeerPid":
             invocation.return_value(GLib.Variant("(u)", (os.getpid(),)))
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "GetLastAgentFailure":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "GetLastAgentFailure":
             invocation.return_value(GLib.Variant("(sss)", (last_agent_method, last_agent_error_name, last_agent_error_class)))
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "ArmShutdown":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "ArmShutdown":
             token = parameters.get_child_value(0).get_string()
             if shutdown_token or len(token) < 32:
-                invocation.return_dbus_error("org.niri_plus.Probe.ShutdownDenied", "Shutdown cannot be armed")
+                invocation.return_dbus_error("org.bryan_linux.Probe.ShutdownDenied", "Shutdown cannot be armed")
                 return
             shutdown_token = token
             invocation.return_value(GLib.Variant("()", ()))
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "Shutdown":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "Shutdown":
             token = parameters.get_child_value(0).get_string()
             if not shutdown_token or token != shutdown_token:
-                invocation.return_dbus_error("org.niri_plus.Probe.ShutdownDenied", "Shutdown token is invalid")
+                invocation.return_dbus_error("org.bryan_linux.Probe.ShutdownDenied", "Shutdown token is invalid")
                 return
             invocation.return_value(GLib.Variant("()", ()))
             GLib.idle_add(loop.quit)
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "ProbeGetSecrets":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "ProbeGetSecrets":
             identifier = parameters.get_child_value(0).get_string()
             forwarded_parameters = GLib.Variant.new_tuple(*(
                 parameters.get_child_value(index) for index in range(1, 6)
@@ -221,7 +221,7 @@ def main(address: str) -> int:
                 GLib.VariantType.new("(a{sa{sv}})"), invocation,
             )
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method in {"ProbeSaveSecrets", "ProbeDeleteSecrets"}:
+        if interface == "org.bryan_linux.ControlsTestProbe" and method in {"ProbeSaveSecrets", "ProbeDeleteSecrets"}:
             identifier = parameters.get_child_value(0).get_string()
             agent_method = "SaveSecrets" if method == "ProbeSaveSecrets" else "DeleteSecrets"
             forwarded_parameters = GLib.Variant.new_tuple(
@@ -229,14 +229,14 @@ def main(address: str) -> int:
             )
             forward_agent_call(identifier, agent_method, forwarded_parameters, GLib.VariantType.new("()"), invocation)
             return
-        if interface == "org.niri_plus.ControlsTestProbe" and method == "ProbeCancelGetSecrets":
+        if interface == "org.bryan_linux.ControlsTestProbe" and method == "ProbeCancelGetSecrets":
             identifier = parameters.get_child_value(0).get_string()
             forwarded_parameters = GLib.Variant.new_tuple(
                 parameters.get_child_value(1), parameters.get_child_value(2),
             )
             forward_agent_call(identifier, "CancelGetSecrets", forwarded_parameters, GLib.VariantType.new("()"), invocation)
             return
-        invocation.return_dbus_error("org.niri_plus.Test.UnknownMethod", "Unsupported fixture call")
+        invocation.return_dbus_error("org.bryan_linux.Test.UnknownMethod", "Unsupported fixture call")
 
     connection.register_object(AGENT_PATH, manager, method_call, None, None)
     connection.register_object(PROBE_PATH, probe, method_call, None, None)

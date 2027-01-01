@@ -30,7 +30,7 @@ from .rofi import MAX_FRAME_BYTES, RofiProtocolError, ScriptRequest
 
 MAX_CALLBACK_BYTES = 64 * 1024
 MAX_SECRET_BYTES = 4096
-RUNTIME_DIR_NAME = "niri-plus-controls"
+RUNTIME_DIR_NAME = "bryan-linux-controls"
 PENDING_POLL_SECONDS = 1
 
 
@@ -395,7 +395,7 @@ def _password_prompt(
 
 def callback_main(env: Mapping[str, str] | None = None) -> int:
     env = env or os.environ
-    socket_path = env.get("NIRI_PLUS_CONTROLS_SOCKET")
+    socket_path = env.get("BRYAN_LINUX_CONTROLS_SOCKET")
     if not socket_path:
         return 1
     try:
@@ -490,7 +490,7 @@ def _run_controller(
     server_thread.start()
     base_env = os.environ.copy()
     env = dict(base_env)
-    env["NIRI_PLUS_CONTROLS_SOCKET"] = str(lease.socket_path)
+    env["BRYAN_LINUX_CONTROLS_SOCKET"] = str(lease.socket_path)
     dispatcher = str(_dispatcher_path())
     sizing = (f"listview {{ lines: {_output_rows(base_env)}; scrollbar: true; }} "
               "scrollbar { handle-width: 4px; handle-color: @dms-outline; }")

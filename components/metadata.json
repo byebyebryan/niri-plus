@@ -1,5 +1,5 @@
 {
-  "version": "0.13.1",
+  "version": "0.14.0",
   "modules": {
     "desktop": {
       "prerequisites": [
@@ -72,31 +72,31 @@
       "module": "desktop"
     },
     {
-      "path": "components/desktop/share/applications/niri-plus-audio.desktop",
+      "path": "components/desktop/share/applications/bryan-linux-audio.desktop",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/share/applications/niri-plus-bluetooth.desktop",
+      "path": "components/desktop/share/applications/bryan-linux-bluetooth.desktop",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/share/applications/niri-plus-network.desktop",
+      "path": "components/desktop/share/applications/bryan-linux-network.desktop",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/share/applications/niri-plus-power.desktop",
+      "path": "components/desktop/share/applications/bryan-linux-power.desktop",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/share/applications/niri-plus-display.desktop",
+      "path": "components/desktop/share/applications/bryan-linux-display.desktop",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/share/applications/niri-plus-system.desktop",
+      "path": "components/desktop/share/applications/bryan-linux-system.desktop",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/share/applications/niri-plus-session.desktop",
+      "path": "components/desktop/share/applications/bryan-linux-session.desktop",
       "module": "desktop"
     },
     {
@@ -164,87 +164,87 @@
       "module": "appearance"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/__init__.py",
+      "path": "components/desktop/lib/bryan_linux_controls/__init__.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/action_menu.py",
+      "path": "components/desktop/lib/bryan_linux_controls/action_menu.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/app.py",
+      "path": "components/desktop/lib/bryan_linux_controls/app.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/appearance.py",
+      "path": "components/desktop/lib/bryan_linux_controls/appearance.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/audio.py",
+      "path": "components/desktop/lib/bryan_linux_controls/audio.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/bluetooth.py",
+      "path": "components/desktop/lib/bryan_linux_controls/bluetooth.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/bt_agent.py",
+      "path": "components/desktop/lib/bryan_linux_controls/bt_agent.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/controls.py",
+      "path": "components/desktop/lib/bryan_linux_controls/controls.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/display.py",
+      "path": "components/desktop/lib/bryan_linux_controls/display.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/fixture.py",
+      "path": "components/desktop/lib/bryan_linux_controls/fixture.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/idle.py",
+      "path": "components/desktop/lib/bryan_linux_controls/idle.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/inventory.py",
+      "path": "components/desktop/lib/bryan_linux_controls/inventory.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/layout.py",
+      "path": "components/desktop/lib/bryan_linux_controls/layout.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/model.py",
+      "path": "components/desktop/lib/bryan_linux_controls/model.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/network.py",
+      "path": "components/desktop/lib/bryan_linux_controls/network.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/nm_agent.py",
+      "path": "components/desktop/lib/bryan_linux_controls/nm_agent.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/nm_bus.py",
+      "path": "components/desktop/lib/bryan_linux_controls/nm_bus.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/power.py",
+      "path": "components/desktop/lib/bryan_linux_controls/power.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/rofi.py",
+      "path": "components/desktop/lib/bryan_linux_controls/rofi.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/runtime.py",
+      "path": "components/desktop/lib/bryan_linux_controls/runtime.py",
       "module": "desktop"
     },
     {
-      "path": "components/desktop/lib/niri_plus_controls/system.py",
+      "path": "components/desktop/lib/bryan_linux_controls/system.py",
       "module": "desktop"
     },
     {
@@ -328,32 +328,32 @@
       "notes": "Checks whether the Wayland display socket accepts a connection; it does not identify the compositor."
     },
     {
-      "path": "examples/desktop/direct-controls/niri-plus-audio.desktop",
-      "component": "components/desktop/share/applications/niri-plus-audio.desktop"
+      "path": "examples/desktop/direct-controls/bryan-linux-audio.desktop",
+      "component": "components/desktop/share/applications/bryan-linux-audio.desktop"
     },
     {
-      "path": "examples/desktop/direct-controls/niri-plus-bluetooth.desktop",
-      "component": "components/desktop/share/applications/niri-plus-bluetooth.desktop"
+      "path": "examples/desktop/direct-controls/bryan-linux-bluetooth.desktop",
+      "component": "components/desktop/share/applications/bryan-linux-bluetooth.desktop"
     },
     {
-      "path": "examples/desktop/direct-controls/niri-plus-network.desktop",
-      "component": "components/desktop/share/applications/niri-plus-network.desktop"
+      "path": "examples/desktop/direct-controls/bryan-linux-network.desktop",
+      "component": "components/desktop/share/applications/bryan-linux-network.desktop"
     },
     {
-      "path": "examples/desktop/direct-controls/niri-plus-power.desktop",
-      "component": "components/desktop/share/applications/niri-plus-power.desktop"
+      "path": "examples/desktop/direct-controls/bryan-linux-power.desktop",
+      "component": "components/desktop/share/applications/bryan-linux-power.desktop"
     },
     {
-      "path": "examples/desktop/direct-controls/niri-plus-display.desktop",
-      "component": "components/desktop/share/applications/niri-plus-display.desktop"
+      "path": "examples/desktop/direct-controls/bryan-linux-display.desktop",
+      "component": "components/desktop/share/applications/bryan-linux-display.desktop"
     },
     {
-      "path": "examples/desktop/direct-controls/niri-plus-system.desktop",
-      "component": "components/desktop/share/applications/niri-plus-system.desktop"
+      "path": "examples/desktop/direct-controls/bryan-linux-system.desktop",
+      "component": "components/desktop/share/applications/bryan-linux-system.desktop"
     },
     {
-      "path": "examples/desktop/niri-plus-session.desktop",
-      "component": "components/desktop/share/applications/niri-plus-session.desktop"
+      "path": "examples/desktop/bryan-linux-session.desktop",
+      "component": "components/desktop/share/applications/bryan-linux-session.desktop"
     },
     {
       "path": "examples/feedback/notify-brightness",
@@ -425,88 +425,88 @@
       "component": "components/shell/zshrc"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/__init__.py",
-      "component": "components/desktop/lib/niri_plus_controls/__init__.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/__init__.py",
+      "component": "components/desktop/lib/bryan_linux_controls/__init__.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/action_menu.py",
-      "component": "components/desktop/lib/niri_plus_controls/action_menu.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/action_menu.py",
+      "component": "components/desktop/lib/bryan_linux_controls/action_menu.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/app.py",
-      "component": "components/desktop/lib/niri_plus_controls/app.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/app.py",
+      "component": "components/desktop/lib/bryan_linux_controls/app.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/appearance.py",
-      "component": "components/desktop/lib/niri_plus_controls/appearance.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/appearance.py",
+      "component": "components/desktop/lib/bryan_linux_controls/appearance.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/audio.py",
-      "component": "components/desktop/lib/niri_plus_controls/audio.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/audio.py",
+      "component": "components/desktop/lib/bryan_linux_controls/audio.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/bluetooth.py",
-      "component": "components/desktop/lib/niri_plus_controls/bluetooth.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/bluetooth.py",
+      "component": "components/desktop/lib/bryan_linux_controls/bluetooth.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/bt_agent.py",
-      "component": "components/desktop/lib/niri_plus_controls/bt_agent.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/bt_agent.py",
+      "component": "components/desktop/lib/bryan_linux_controls/bt_agent.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/controls.py",
-      "component": "components/desktop/lib/niri_plus_controls/controls.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/controls.py",
+      "component": "components/desktop/lib/bryan_linux_controls/controls.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/display.py",
-      "component": "components/desktop/lib/niri_plus_controls/display.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/display.py",
+      "component": "components/desktop/lib/bryan_linux_controls/display.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/fixture.py",
-      "component": "components/desktop/lib/niri_plus_controls/fixture.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/fixture.py",
+      "component": "components/desktop/lib/bryan_linux_controls/fixture.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/idle.py",
-      "component": "components/desktop/lib/niri_plus_controls/idle.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/idle.py",
+      "component": "components/desktop/lib/bryan_linux_controls/idle.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/inventory.py",
-      "component": "components/desktop/lib/niri_plus_controls/inventory.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/inventory.py",
+      "component": "components/desktop/lib/bryan_linux_controls/inventory.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/layout.py",
-      "component": "components/desktop/lib/niri_plus_controls/layout.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/layout.py",
+      "component": "components/desktop/lib/bryan_linux_controls/layout.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/model.py",
-      "component": "components/desktop/lib/niri_plus_controls/model.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/model.py",
+      "component": "components/desktop/lib/bryan_linux_controls/model.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/network.py",
-      "component": "components/desktop/lib/niri_plus_controls/network.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/network.py",
+      "component": "components/desktop/lib/bryan_linux_controls/network.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/nm_agent.py",
-      "component": "components/desktop/lib/niri_plus_controls/nm_agent.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/nm_agent.py",
+      "component": "components/desktop/lib/bryan_linux_controls/nm_agent.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/nm_bus.py",
-      "component": "components/desktop/lib/niri_plus_controls/nm_bus.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/nm_bus.py",
+      "component": "components/desktop/lib/bryan_linux_controls/nm_bus.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/power.py",
-      "component": "components/desktop/lib/niri_plus_controls/power.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/power.py",
+      "component": "components/desktop/lib/bryan_linux_controls/power.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/rofi.py",
-      "component": "components/desktop/lib/niri_plus_controls/rofi.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/rofi.py",
+      "component": "components/desktop/lib/bryan_linux_controls/rofi.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/runtime.py",
-      "component": "components/desktop/lib/niri_plus_controls/runtime.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/runtime.py",
+      "component": "components/desktop/lib/bryan_linux_controls/runtime.py"
     },
     {
-      "path": "examples/desktop/lib/niri_plus_controls/system.py",
-      "component": "components/desktop/lib/niri_plus_controls/system.py"
+      "path": "examples/desktop/lib/bryan_linux_controls/system.py",
+      "component": "components/desktop/lib/bryan_linux_controls/system.py"
     },
     {
       "path": "examples/desktop/desktop-controls",
@@ -600,8 +600,8 @@
       "notes": "Selected Balanced+ terminal colors only; existing Kitty behavior remains separately owned."
     },
     {
-      "path": "examples/theme/niri-plus-controls.rasi",
-      "artifact": "niri-plus-controls.rasi",
+      "path": "examples/theme/bryan-linux-controls.rasi",
+      "artifact": "bryan-linux-controls.rasi",
       "notes": "Unreleased direct Rofi controls candidate; generated from canonical desktop roles independently of terminal colors."
     },
     {

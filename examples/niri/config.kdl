@@ -1,4 +1,4 @@
-// Portable Niri Plus starting point. Review before merging into your config.
+// Portable Bryan’s Linux starting point. Review before merging into your config.
 input {
     keyboard { xkb {}; numlock; }
     touchpad { tap; dwt; }

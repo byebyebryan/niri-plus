@@ -12,7 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "components/desktop/bin/niri-close-all"
-loader = importlib.machinery.SourceFileLoader("niri_plus_close_all", str(HELPER))
+loader = importlib.machinery.SourceFileLoader("bryan_linux_close_all", str(HELPER))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 close = importlib.util.module_from_spec(spec)
 loader.exec_module(close)

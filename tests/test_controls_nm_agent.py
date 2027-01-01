@@ -24,8 +24,8 @@ try:
 except (ImportError, ValueError) as error:
     raise unittest.SkipTest("Native GI bindings unavailable; run the explicit system-Python controls gate") from error
 
-from niri_plus_controls.model import PendingRef, TargetRef
-from niri_plus_controls.nm_agent import (
+from bryan_linux_controls.model import PendingRef, TargetRef
+from bryan_linux_controls.nm_agent import (
     LibsecretStore,
     NetworkSecretAgent,
     SecretRequest,
@@ -33,14 +33,14 @@ from niri_plus_controls.nm_agent import (
     WIFI_PSK_KEY,
     WIFI_SECURITY_SETTING,
 )
-from niri_plus_controls.nm_bus import dedicated_bus_connection
+from bryan_linux_controls.nm_bus import dedicated_bus_connection
 
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures/controls_nm/agent_manager_peer.py"
 BUS_NAME = "org.freedesktop.NetworkManager"
 AGENT_PATH = "/org/freedesktop/NetworkManager/SecretAgent"
-PROBE_PATH = "/org/niri_plus/ControlsTestProbe"
-PROBE_INTERFACE = "org.niri_plus.ControlsTestProbe"
+PROBE_PATH = "/org/bryan_linux/ControlsTestProbe"
+PROBE_INTERFACE = "org.bryan_linux.ControlsTestProbe"
 
 
 class PrivateNetworkManagerPeer:
@@ -206,7 +206,7 @@ class NetworkSecretAgentContracts(unittest.TestCase):
         bus_connection = self.peer.connect()
         self.connections.append(bus_connection)
         agent = NetworkSecretAgent(
-            identifier=f"org.niri_plus.rofi.test.{uuid.uuid4().hex}",
+            identifier=f"org.bryan_linux.rofi.test.{uuid.uuid4().hex}",
             dbus_connection=bus_connection,
             secret_store=store or self.store,
             expected_uuid=expected_uuid or self.uuid,
@@ -254,7 +254,7 @@ class NetworkSecretAgentContracts(unittest.TestCase):
         second_connection = self.peer.connect()
         self.connections.append(second_connection)
         second = NetworkSecretAgent(
-            identifier=f"org.niri_plus.rofi.test.{uuid.uuid4().hex}",
+            identifier=f"org.bryan_linux.rofi.test.{uuid.uuid4().hex}",
             dbus_connection=second_connection, secret_store=self.store,
             expected_uuid=self.uuid, expected_connection_path=self.path,
             request_secret=lambda _request: PendingRef("second", TargetRef("wifi-profile", "target-test"), 1),

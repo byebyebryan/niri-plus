@@ -19,8 +19,8 @@ import time
 import tomllib
 import uuid
 
-APP_ID = "org.niri-plus.suspend"
-SCREEN_APP_ID = "org.niri-plus.session"
+APP_ID = "org.bryan-linux.suspend"
+SCREEN_APP_ID = "org.bryan-linux.session"
 OPERATIONS = {"suspend": "suspend", "lock": "lock", "away": "turn off displays",
               "logout": "log out", "restart": "restart", "shutdown": "shut down"}
 SCREEN_OPERATIONS = ("lock", "away", "suspend", "logout", "restart", "shutdown")
@@ -149,7 +149,7 @@ def state_directory(environment=None):
     if not runtime.is_absolute() or not session:
         raise RuntimeError("the captured Niri session and XDG_RUNTIME_DIR are required")
     private_directory(runtime)
-    parent = private_directory(runtime / "niri-plus-suspend")
+    parent = private_directory(runtime / "bryan-linux-suspend")
     marker = socket_marker(session)
     identity = hashlib.sha256(json.dumps(marker, sort_keys=True).encode()).hexdigest()[:16]
     return private_directory(parent / identity)
@@ -1252,7 +1252,7 @@ def show_session_screen(session):
             invalidate("session screen was unmapped")
 
     for index, monitor in enumerate(monitors):
-        window = Gtk.Window(title="Niri Plus Session")
+        window = Gtk.Window(title="Bryan’s Linux Session")
         windows.append(window)
         window.set_name("session-screen-" + str(index))
         window.set_decorated(False)

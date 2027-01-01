@@ -19,7 +19,7 @@ loader = importlib.machinery.SourceFileLoader("suspend_native_proof", str(ROOT /
 spec = importlib.util.spec_from_loader(loader.name, loader)
 proof = importlib.util.module_from_spec(spec)
 loader.exec_module(proof)
-APP_ID = "org.niri-plus.suspend"
+APP_ID = "org.bryan-linux.suspend"
 
 
 def main():

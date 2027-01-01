@@ -1,4 +1,4 @@
-# Shared Niri Plus custom Powerlevel10k status segments.
+# Shared Bryan’s Linux custom Powerlevel10k status segments.
 # Right prompt: time, cpu, memory, bluetooth, network, battery.
 # Shared utils: semantic colors, circle/wifi/battery gauge icons.
 # Segments split into detection (data + status) and rendering (icon + color + p10k segment).
@@ -153,7 +153,7 @@ function _format_cpu_freq_khz() {
 # Status: normal <70%, warning 70–84%, critical ≥85%.
 function _detect_memory() {
   local mem_total_kb mem_avail_kb mem_used_kb
-  local proc_root="${NIRI_PLUS_PROC_ROOT:-/proc}"
+  local proc_root="${BRYAN_LINUX_PROC_ROOT:-/proc}"
   # Parse the two needed rows in-process.  This runs every refresh, unlike the
   # deliberately cached hardware/network probes below.
   local key value rest
@@ -180,8 +180,8 @@ function _detect_memory() {
 # The first call seeds the counter and hides the segment until a real delta
 # exists.  A small integer EMA keeps the color and value from flickering.
 function _detect_cpu() {
-  local proc_root="${NIRI_PLUS_PROC_ROOT:-/proc}"
-  local sys_root="${NIRI_PLUS_SYS_ROOT:-/sys}"
+  local proc_root="${BRYAN_LINUX_PROC_ROOT:-/proc}"
+  local sys_root="${BRYAN_LINUX_SYS_ROOT:-/sys}"
   local _cpu user nice system idle iowait irq softirq steal rest
   local total idle_all dt didle used raw_pct cpu_pct khz key value mhz whole fraction
 
@@ -328,7 +328,7 @@ function _detect_bluetooth() {
 # Status (wifi): connected ≥-60dBm, warning -60–-70dBm, critical <-70dBm,
 # error = disconnected. Status (ethernet): connected. wifi_off/off: error.
 function _detect_network() {
-  local sys_root="${NIRI_PLUS_SYS_ROOT:-/sys}"
+  local sys_root="${BRYAN_LINUX_SYS_ROOT:-/sys}"
   local -i now=${EPOCHSECONDS:-$SECONDS}
   if (( now < __p10k_net_cache_until )); then
     (( __p10k_net_cache_available )) && return 0 || return 1
@@ -448,7 +448,7 @@ function _format_power_uw() {
 # Charging is its own green state; AC-connected holding/full is neutral.
 # Display: "{W }{%}icon{ ETA}" — wattage and % hidden when full.
 function _detect_battery() {
-  local sys_root="${NIRI_PLUS_SYS_ROOT:-/sys}"
+  local sys_root="${BRYAN_LINUX_SYS_ROOT:-/sys}"
   local -i now=${EPOCHSECONDS:-$SECONDS}
   if (( now < __p10k_bat_cache_until )); then
     (( __p10k_bat_cache_available )) && return 0 || return 1

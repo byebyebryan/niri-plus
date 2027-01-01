@@ -7,8 +7,8 @@ import uuid
 
 LIB = Path(__file__).resolve().parents[1] / "components/desktop/lib"
 sys.path.insert(0, str(LIB))
-from niri_plus_controls.audio import AudioBackend, NORMAL_VOLUME
-from niri_plus_controls.model import OperationRequest, ResultKind, Utility
+from bryan_linux_controls.audio import AudioBackend, NORMAL_VOLUME
+from bryan_linux_controls.model import OperationRequest, ResultKind, Utility
 from test_rofi_controls import action_row, callback, focused, initial_app, row_info, selected_target
 
 

@@ -25,7 +25,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DESKTOP = ROOT / "components/desktop"
-DEFAULT_OUTPUT = Path.home() / ".local/state/niri-plus-lab/rofi-controls-impl-20261029/wayland"
+DEFAULT_OUTPUT = Path.home() / ".local/state/bryan-linux-lab/rofi-controls-impl-20261029/wayland"
 NIRI = Path("/usr/bin/niri")
 ROFI = Path("/usr/bin/rofi")
 SCREEN_WIDTH = 1280
@@ -149,7 +149,7 @@ def private_env(root: Path) -> dict[str, str]:
 
 def validate_bundle(desktop: Path) -> Path:
     desktop = desktop.expanduser().resolve(strict=True)
-    for relative in ("bin/desktop-audio-menu", "bin/desktop-network-menu", "lib/niri_plus_controls/runtime.py"):
+    for relative in ("bin/desktop-audio-menu", "bin/desktop-network-menu", "lib/bryan_linux_controls/runtime.py"):
         if not (desktop / relative).is_file():
             raise RuntimeError(f"desktop bundle is missing {relative}")
     return desktop
@@ -167,9 +167,9 @@ def write_appearance(temp: Path) -> tuple[Path, Path]:
     spec.loader.exec_module(module)
     identity = json.loads((ROOT / "design/identity.json").read_text())
     rendered = module.render(identity)
-    theme = temp / "niri-plus-controls.rasi"
+    theme = temp / "bryan-linux-controls.rasi"
     appearance = temp / "controls-appearance.json"
-    theme.write_text(rendered["niri-plus-controls.rasi"])
+    theme.write_text(rendered["bryan-linux-controls.rasi"])
     appearance.write_text(rendered["controls-appearance.json"])
     return theme, appearance
 
@@ -512,7 +512,7 @@ def finish_menu(proc: subprocess.Popen, trace: Path, stderr, env: dict[str, str]
         time.sleep(0.2)
         if rofi_processes(proc.pid):
             raise RuntimeError("Rofi remained alive after the native controls launcher exited")
-        runtime_root = Path(env["XDG_RUNTIME_DIR"]) / "niri-plus-controls"
+        runtime_root = Path(env["XDG_RUNTIME_DIR"]) / "bryan-linux-controls"
         if runtime_root.exists() and any(item.name.startswith("invocation-") for item in runtime_root.iterdir()):
             raise RuntimeError("private controls invocation directory was not cleaned")
     finally:
@@ -808,7 +808,7 @@ def password_escape_flow(desktop: Path, temp: Path, output_dir: Path, base_env: 
             stop_menu_tree(proc)
         stderr.close()
         raise
-    runtime_root = Path(env["XDG_RUNTIME_DIR"]) / "niri-plus-controls"
+    runtime_root = Path(env["XDG_RUNTIME_DIR"]) / "bryan-linux-controls"
     if runtime_root.exists() and any(item.name.startswith("invocation-") for item in runtime_root.iterdir()):
         raise RuntimeError("password Escape left a private invocation directory")
     return {"prompt_screenshot": prompt_png.name, "escape_closed_tree": True, "reopened_after_escape": False, "secret_submitted": False}
@@ -919,7 +919,7 @@ def main() -> int:
             failure = f"{failure or 'proof complete'}; at least one owned process remained after cleanup"
             summary = None
         if base_env:
-            runtime_root = Path(base_env["XDG_RUNTIME_DIR"]) / "niri-plus-controls"
+            runtime_root = Path(base_env["XDG_RUNTIME_DIR"]) / "bryan-linux-controls"
             if runtime_root.exists() and not any(runtime_root.iterdir()):
                 runtime_root.rmdir()
         shutil.rmtree(temp_path, ignore_errors=True)

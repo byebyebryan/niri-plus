@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pure renderers for Niri Plus appearance artifacts and the SDDM preview."""
+"""Pure renderers for Bryan’s Linux appearance artifacts and the SDDM preview."""
 
 import argparse
 import configparser
@@ -18,7 +18,7 @@ try:
 except ImportError:
     # runpy.run_path and direct execution have no package context. Load the
     # sibling component so the public API remains available in both modes.
-    spec = importlib.util.spec_from_file_location("niri_plus_appearance_sddm", Path(__file__).with_name("sddm.py"))
+    spec = importlib.util.spec_from_file_location("bryan_linux_appearance_sddm", Path(__file__).with_name("sddm.py"))
     if spec is None or spec.loader is None:
         raise ImportError("appearance renderer requires its sibling sddm.py component")
     _sddm = importlib.util.module_from_spec(spec)
@@ -386,7 +386,7 @@ def render(identity):
         "terminal": terminal,
     }
     public_kitty = [
-        "# Niri Plus / Neutral Slate - Balanced+ terminal appearance.",
+        "# Bryan’s Linux / Neutral Slate - Balanced+ terminal appearance.",
         "# Generated from design/identity.json; preserve your existing Kitty behavior.",
     ]
     public_kitty.extend(f"{key} {terminal['colors'][key]}" for key in PUBLIC_KITTY_COLOR_KEYS)
@@ -427,7 +427,7 @@ def render(identity):
     role_data = {"schema_version": 1, "candidate": IDENTITY_CANDIDATE, "colors": colors}
     return {
         "neutral-slate.rasi": _rofi(profile, colors, shared),
-        "niri-plus-controls.rasi": _controls_rofi(profile, colors, shared),
+        "bryan-linux-controls.rasi": _controls_rofi(profile, colors, shared),
         "controls-appearance.json": _json_text(_controls_appearance(profile, colors, shared)),
         "swaync.css": _swaync(profile, colors, shared),
         "gtklock.css": _gtklock(profile, colors, shared),
@@ -466,7 +466,7 @@ def _write_stage(identity_path, output):
     identity = json.loads(identity_bytes)
     artifacts = render(identity)
     output.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=".niri-plus-appearance-", dir=output.parent))
+    stage = Path(tempfile.mkdtemp(prefix=".bryan-linux-appearance-", dir=output.parent))
     try:
         records = []
         for relative in sorted(artifacts):

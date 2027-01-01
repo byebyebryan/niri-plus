@@ -131,7 +131,7 @@ class NetworkSecretAgent(_AgentBase):
     """
 
     if _AgentBase is not object:
-        __gtype_name__ = "NiriPlusInvocationNetworkSecretAgent"
+        __gtype_name__ = "BryanLinuxInvocationNetworkSecretAgent"
 
     def __init__(
         self,
@@ -162,7 +162,7 @@ class NetworkSecretAgent(_AgentBase):
         self._registered = False
         self._prompted = False
         self._provided_secret: str | None = None
-        unique_identifier = identifier or f"org.niri_plus.rofi.{uuid.uuid4().hex}"
+        unique_identifier = identifier or f"org.bryan_linux.rofi.{uuid.uuid4().hex}"
         self._context.push_thread_default()
         try:
             super().__init__(

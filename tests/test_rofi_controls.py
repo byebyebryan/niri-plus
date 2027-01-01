@@ -16,11 +16,11 @@ SPEC = importlib.util.spec_from_file_location("controls_test_appearance", ROOT /
 appearance_renderer = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(appearance_renderer)
 
-from niri_plus_controls.app import ControlsApp, Page
-from niri_plus_controls.appearance import load_appearance
-from niri_plus_controls.fixture import FixtureBackend
-from niri_plus_controls.model import ActionKind, ActionSpec, OperationResult, PendingRef, ResultKind, TargetRef, Utility
-from niri_plus_controls.rofi import RECORD_SEPARATOR, ScriptRequest
+from bryan_linux_controls.app import ControlsApp, Page
+from bryan_linux_controls.appearance import load_appearance
+from bryan_linux_controls.fixture import FixtureBackend
+from bryan_linux_controls.model import ActionKind, ActionSpec, OperationResult, PendingRef, ResultKind, TargetRef, Utility
+from bryan_linux_controls.rofi import RECORD_SEPARATOR, ScriptRequest
 
 
 def private_appearance():
@@ -554,7 +554,7 @@ class ControlsFrontend(unittest.TestCase):
         self.assertEqual([i["row"] for i in row_info(gone)], ["back"])
 
     def test_status_and_actions_use_one_native_observation_per_frame(self):
-        from niri_plus_controls.bluetooth import ADAPTER, BluetoothBackend
+        from bryan_linux_controls.bluetooth import ADAPTER, BluetoothBackend
 
         class ChangingPeer:
             reads = 0

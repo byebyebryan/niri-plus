@@ -97,7 +97,7 @@ def default_appearance_path() -> Path:
 
     if os.environ.get("XDG_CONFIG_HOME"):
         config_home = Path(os.environ["XDG_CONFIG_HOME"])
-    return config_home / "niri-plus" / "controls-appearance.json"
+    return config_home / "bryan-linux" / "controls-appearance.json"
 
 
 def default_theme_path() -> Path:
@@ -106,4 +106,4 @@ def default_theme_path() -> Path:
     config_home = Path.home() / ".config"
     if os.environ.get("XDG_CONFIG_HOME"):
         config_home = Path(os.environ["XDG_CONFIG_HOME"])
-    return config_home / "rofi" / "niri-plus-controls.rasi"
+    return config_home / "rofi" / "bryan-linux-controls.rasi"

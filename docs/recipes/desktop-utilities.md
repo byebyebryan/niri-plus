@@ -33,7 +33,7 @@ is not invoked by these four entries.
 - [Network entry](../../examples/desktop/niri-plus-network.desktop) runs `kitty -e nmtui`.
 - [Bluetooth entry](../../examples/desktop/niri-plus-bluetooth.desktop) runs `kitty -e bluetoothctl`.
 - [Audio entry](../../examples/desktop/niri-plus-audio.desktop) opens `pavucontrol`.
-- [Session entry](../../examples/desktop/niri-plus-session.desktop) opens the small [Session helper](../../examples/desktop/desktop-session-menu).
+- [Session entry](../../examples/desktop/bryan-linux-session.desktop) opens the small [Session helper](../../examples/desktop/desktop-session-menu).
 - [Wayland readiness check](../../examples/desktop/desktop-session-ready) tests whether the current `WAYLAND_DISPLAY` socket accepts a local connection.
 - [Power-policy example](../../examples/desktop/power.toml.example) makes lock-before-suspend an explicit Boolean.
 

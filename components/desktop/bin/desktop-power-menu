@@ -6,8 +6,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from niri_plus_controls.runtime import main_for
-from niri_plus_controls.model import Utility
+from bryan_linux_controls.runtime import main_for
+from bryan_linux_controls.model import Utility
 
 
 if __name__ == "__main__":

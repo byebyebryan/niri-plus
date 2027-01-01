@@ -29,12 +29,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native", action="store_true", help="Also validate Niri fragments and desktop entries with installed tools")
     args = parser.parse_args()
-    power = load("niri_plus_example_power", ROOT / "examples/session/desktop-power")
-    greeter = load("niri_plus_example_greeter", ROOT / "examples/login/derive-theme.py")
+    power = load("bryan_linux_example_power", ROOT / "examples/session/desktop-power")
+    greeter = load("bryan_linux_example_greeter", ROOT / "examples/login/derive-theme.py")
     identity = json.loads((ROOT / "design/identity.json").read_text()) if (ROOT / "design/identity.json").exists() else json.loads((ROOT / "data/identity.json").read_text())
     policy = __import__("tomllib").loads((ROOT / "examples/session/power.toml.example").read_text())
     checks = 0
-    with tempfile.TemporaryDirectory(prefix="niri-plus-desktop-check-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="bryan-linux-desktop-check-") as temporary:
         base = Path(temporary)
         config = base / "config"
         file = config / "desktop-session/power.toml"
@@ -206,7 +206,7 @@ if command == "brightnessctl" and sys.argv[-1:] == ["info"]:
         entry.read(path)
         assert entry["Desktop Entry"]["Type"] == "Application" and entry["Desktop Entry"]["Exec"]
         if path.parent == direct:
-            name = path.stem.removeprefix("niri-plus-")
+            name = path.stem.removeprefix("bryan-linux-")
             helper = f"desktop-{name}-menu"
             assert entry["Desktop Entry"]["Exec"] == entry["Desktop Entry"]["TryExec"] == helper
             assert (ROOT / "examples/desktop" / helper).is_file()
@@ -224,7 +224,7 @@ if command == "brightnessctl" and sys.argv[-1:] == ["info"]:
                      "examples/session/profiles/minimal-niri/away-mode.kdl"):
             subprocess.run(["niri", "validate", "--config", str(ROOT / name)], check=True, capture_output=True)
             checks += 1
-        with tempfile.TemporaryDirectory(prefix="niri-plus-away-profile-check-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bryan-linux-away-profile-check-") as temporary:
             profile = Path(temporary)
             (profile / "local").mkdir()
             (profile / "local/away-mode.kdl").write_bytes(

@@ -1628,7 +1628,7 @@ class NetworkBackend:
         else:
             agent_context, agent_connection = self._runtime.context, self._client_connection
         op.agent = self._agent_factory(
-            identifier=f"org.niri_plus.rofi.{uuid.uuid4().hex}",
+            identifier=f"org.bryan_linux.rofi.{uuid.uuid4().hex}",
             dbus_connection=agent_connection,
             secret_store=self._secret_store,
             expected_uuid=uuid_value,

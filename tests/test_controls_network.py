@@ -23,10 +23,10 @@ try:
 except (ImportError, ValueError) as error:
     raise unittest.SkipTest("Native GI bindings unavailable; run the explicit system-Python controls gate") from error
 
-from niri_plus_controls.model import ActionKind, Availability, OperationRequest, ResultKind, Utility
-from niri_plus_controls.network import NetworkBackend
-from niri_plus_controls.nm_agent import SecretRequest, WIFI_PSK_KEY, WIFI_SECURITY_SETTING
-from niri_plus_controls.nm_bus import NMUnavailable, load_nm_modules
+from bryan_linux_controls.model import ActionKind, Availability, OperationRequest, ResultKind, Utility
+from bryan_linux_controls.network import NetworkBackend
+from bryan_linux_controls.nm_agent import SecretRequest, WIFI_PSK_KEY, WIFI_SECURITY_SETTING
+from bryan_linux_controls.nm_bus import NMUnavailable, load_nm_modules
 
 
 class FastRuntime:

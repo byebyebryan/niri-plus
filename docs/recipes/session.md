@@ -60,7 +60,7 @@ idle listener such as swayidle, in addition to the lock service.
 
 ## Optional unified session screen
 
-Published [components 0.9.2](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.9.2)
+Published [components 0.9.2](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.9.2)
 add a native session screen. Selection is independent of the selected 0.4.3
 reference and the 0.5.0 Away companion.
 `desktop-session-menu --screen` opens a two-row action grid on the focused
@@ -126,7 +126,7 @@ frozen `$SOURCE` tree:
 
 ```sh
 git clone --depth 1 --branch components-v0.9.2 \
-  https://github.com/byebyebryan/niri-plus.git niri-plus-session-screen
+  https://github.com/byebyebryan/bryan-linux.git niri-plus-session-screen
 export SESSION_SCREEN_SOURCE="$PWD/niri-plus-session-screen"
 test "$(git -C "$SESSION_SCREEN_SOURCE" rev-parse HEAD)" = \
   41ed699a7c0b95be7a7e51c29409d14f19a9b98a
@@ -162,7 +162,7 @@ blanking. After actual lock ownership transfers, the screen yields to the real
 locker and retains diagnostics rather than displaying a menu above it.
 Display wake is separate from unlocking.
 
-The [owned screen check](https://github.com/byebyebryan/niri-plus/blob/main/scripts/check-session-screen-native)
+The [owned screen check](https://github.com/byebyebryan/bryan-linux/blob/main/scripts/check-session-screen-native)
 uses private Xvfb/nested Niri and inert lock/power/logout endpoints. Its GUI
 evidence is separate from installed-consumer, genuine locker readiness and
 physical panel/wake acceptance. To roll back an adoption, restore only the
@@ -238,7 +238,7 @@ for older callers; new bindings should use `countdown --operation away`.
 Other explicit operations are `lock`, `restart`, and `shutdown`. Once a native
 transition has committed, the helper cannot recall the operating system's request.
 
-The [native check](https://github.com/byebyebryan/niri-plus/blob/main/scripts/check-suspend-countdown-native)
+The [native check](https://github.com/byebyebryan/bryan-linux/blob/main/scripts/check-suspend-countdown-native)
 runs the real overlay and Session menu dispatch in private Xvfb/nested Niri,
 with unreachable private D-Bus sockets and inert power/lock/display commands.
 It covers all five operations, replacements, duplicate presses, cancellation,

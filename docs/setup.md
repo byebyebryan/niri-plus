@@ -1,14 +1,16 @@
 # Setup overview
 
-Niri Plus is a desktop for browsing and building: Chrome and Dolphin on the
-interactive side, Kitty and Zsh at the keyboard, with Niri arranging both.
-This overview is for reference: it explains what the setup includes and the
-choices to make. For installation, we recommend working with an agent using
-the detailed guide linked below.
+Bryan’s Linux adds a personal desktop to an existing Arch Linux installation.
+Niri arranges the windows. Rofi opens applications and everyday controls,
+SwayNC shows notifications and system status, and Kitty runs the shell.
+
+The numbered installation still uses the published 0.4.3 reference. The
+[release guide](releases.md) explains which versions work together and why some
+paths still refer to Niri Plus.
 
 ## Set up with an agent
 
-**The recommended way to install Niri Plus is with an agent.** Give it the
+**The recommended way to install Bryan’s Linux is with an agent.** Give it the
 guide, let it inspect your machine, and work through the choices together.
 
 [Set up with an agent](setup-agent.md)

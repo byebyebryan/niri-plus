@@ -3,7 +3,11 @@
 Open a control from `Mod+D`, search for the device or task you want, then
 choose an action. SwayNC, Session and Clipboard keep their existing shortcuts.
 
-[Components 0.13.1](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.1)
+The installation commands here use the published Niri Plus filenames through
+0.13.1. If you are evaluating code from the current branch, read the
+[0.14 migration notes](../releases.md#moving-from-niri-plus) before copying files.
+
+[Components 0.13.1](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.13.1)
 include [Power, Display and System](#daily-controls), per-stream Audio controls
 and the [Wi-Fi and Bluetooth action menus](#wi-fi-and-bluetooth-actions).
 This patch adds a review step before changing an audio default and restores
@@ -21,24 +25,24 @@ for the same item.
 Choose a chapter to watch a task in the 0.13.1 menus. The devices and changes
 are simulated.
 
-<!-- niri-plus:demo-daily-controls-800 -->
+<!-- bryan-linux:demo-daily-controls-800 -->
 [Watch the silent controls demo](../../assets/demo-daily-controls-800.mp4).
 Open Apps at 0:11, System at 0:14, Power at 0:20, Audio at 0:34, Wi-Fi at 0:49,
 Bluetooth at 0:57 and Display at 1:11.
-<!-- /niri-plus:demo-daily-controls-800 -->
+<!-- /bryan-linux:demo-daily-controls-800 -->
 
 [Continue to the 0.13.1 controls](#daily-controls) or
 [watch the 0.4.3 Arch guest](../tour-earlier.md#audio-and-network-in-the-november-arch-guest).
 
 ## Arch reference inputs
 
-The [0.4.3 release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.4.3)
+The [0.4.3 release](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.4.3)
 pins the complete 44-file bundle, API 1:
 
 | Input | Exact value |
 | --- | --- |
 | Component code commit | `07cf4a393314c195ace7e66d162f21d3a2f73136` |
-| [Component archive](https://github.com/byebyebryan/niri-plus/releases/download/components-v0.4.3/niri-plus-components-0.4.3.tar.gz) SHA-256 | `146b4d4b81dac3804b5836348045b5b89a8fa3c62719b643a90302da8346d87a` |
+| [Component archive](https://github.com/byebyebryan/bryan-linux/releases/download/components-v0.4.3/niri-plus-components-0.4.3.tar.gz) SHA-256 | `146b4d4b81dac3804b5836348045b5b89a8fa3c62719b643a90302da8346d87a` |
 | Root `manifest.json` SHA-256 | `31a30ac9f11dcb4182e9b0c26e5c33ca741bdb28a2c1a195f298db8ea79dd79b` |
 | Identity and public source snapshot | `07cf4a393314c195ace7e66d162f21d3a2f73136` |
 | Independent `design/identity.json` SHA-256 | `c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e` |
@@ -75,7 +79,7 @@ device ownership; the helpers add no startup service.
 
 ### Wi-Fi and Bluetooth actions
 
-[Components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0)
+[Components 0.12.0](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.12.0)
 introduced these menus. Install the complete controls package, the
 `desktop-controls` helper and the launchers from one release together.
 File-by-file installers must include `action_menu.py` and `inventory.py`
@@ -300,17 +304,17 @@ authority first. Choose one version for all controls files.
 - For the **0.4.3 Arch reference**, use the source and hashes at the top of
   this page.
 - For the **0.12.0 action menus**, use commit
-  [`bfced911beaa359f02cf3e0b81621a0115cbed69`](https://github.com/byebyebryan/niri-plus/tree/bfced911beaa359f02cf3e0b81621a0115cbed69)
-  or the [0.12.0 archive](https://github.com/byebyebryan/niri-plus/releases/download/components-v0.12.0/niri-plus-components-0.12.0.tar.gz).
+  [`bfced911beaa359f02cf3e0b81621a0115cbed69`](https://github.com/byebyebryan/bryan-linux/tree/bfced911beaa359f02cf3e0b81621a0115cbed69)
+  or the [0.12.0 archive](https://github.com/byebyebryan/bryan-linux/releases/download/components-v0.12.0/niri-plus-components-0.12.0.tar.gz).
   Verify the archive and manifest against the 0.12.0 entry in the
   [release catalog](../../data/component-releases.json). The identity digest
   above also applies to this version.
 - For **0.13.1 daily controls**, use commit
-  [`611974496e9a974c19fcbcf168f0bdd3f85a63a7`](https://github.com/byebyebryan/niri-plus/tree/611974496e9a974c19fcbcf168f0bdd3f85a63a7)
-  or the [0.13.1 archive](https://github.com/byebyebryan/niri-plus/releases/download/components-v0.13.1/niri-plus-components-0.13.1.tar.gz).
+  [`611974496e9a974c19fcbcf168f0bdd3f85a63a7`](https://github.com/byebyebryan/bryan-linux/tree/611974496e9a974c19fcbcf168f0bdd3f85a63a7)
+  or the [0.13.1 archive](https://github.com/byebyebryan/bryan-linux/releases/download/components-v0.13.1/niri-plus-components-0.13.1.tar.gz).
   Verify both digests against the [release catalog](../../data/component-releases.json).
   This version retains the same identity digest. The catalog also keeps the
-  [0.13.0 release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.0) for recovery.
+  [0.13.0 release](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.13.0) for recovery.
 
 Record the source commit and bundle hash.
 Inspect existing files and keep preimages before merging; on a managed machine,

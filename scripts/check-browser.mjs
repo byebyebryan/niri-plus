@@ -5,8 +5,8 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const output = path.resolve(process.argv[2] || "dist");
-const prefix = "/niri-plus/";
-const routes = ["", "tour/", "tour/earlier/", "design/", "design/contrast/", "design/rofi-controls/", "architecture/", "components/", "setup/", "setup/agent/", "recipes/notifications/", "recipes/clipboard/", "recipes/session/", "recipes/away-mode/", "recipes/terminal/", "recipes/desktop-utilities/", "recipes/rofi-controls/", "recipes/appearance/", "recipes/displays/", "recipes/login/", "recipes/hardware-feedback/", "recipes/input/", "recipes/files/", "reference/"];
+const prefix = "/";
+const routes = ["", "tour/", "tour/earlier/", "design/", "design/contrast/", "design/rofi-controls/", "architecture/", "components/", "releases/", "setup/", "setup/agent/", "recipes/notifications/", "recipes/clipboard/", "recipes/session/", "recipes/away-mode/", "recipes/terminal/", "recipes/desktop-utilities/", "recipes/rofi-controls/", "recipes/appearance/", "recipes/displays/", "recipes/login/", "recipes/hardware-feedback/", "recipes/input/", "recipes/files/", "reference/"];
 const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".mp4": "video/mp4", ".svg": "image/svg+xml", ".json": "application/json", ".woff2": "font/woff2" };
 
 function parseByteRange(header, size) {
@@ -83,13 +83,19 @@ try {
       await page.waitForFunction(() => [...document.images].filter((image) => !image.closest("video")).every((image) => image.complete && image.naturalWidth > 0), null, { timeout: 10000 });
       const brokenImages = await page.locator("img").evaluateAll((images) => images.filter((image) => !image.closest("video") && (!image.complete || image.naturalWidth === 0)).map((image) => ({src: image.getAttribute("src"), complete: image.complete, width: image.naturalWidth})));
       assert.deepEqual(brokenImages, [], `broken image: ${route}`);
-      assert.equal(await page.locator('a[href]').evaluateAll((links) => links.filter((link) => new URL(link.href).pathname.endsWith('/niri-plus/story/')).length), 0, 'retired Story links must stay out of the site');
+      assert.equal(await page.locator('a[href]').evaluateAll((links) => links.filter((link) => new URL(link.href).pathname.endsWith('/story/')).length), 0, 'retired Story links must stay out of the site');
       checks += 7;
       if (route === "") {
         await page.evaluate(() => document.fonts.ready);
         const requestedCjk = await page.evaluate(() => performance.getEntriesByType("resource")
           .some((entry) => new URL(entry.name).pathname.endsWith("/fonts/source-han.woff2")));
-        assert.equal(requestedCjk, false, "English homepage arrows should not download the CJK font");
+        assert.equal(requestedCjk, false, "the byline should use the small subset");
+        assert.equal(await page.locator(".byline:lang(zh-Hans)").textContent(), "老程的 Linux");
+        assert.equal(await page.evaluate(() => [...document.fonts].some((font) =>
+          font.family.includes("Byline Han") && font.status === "loaded")), true);
+        assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://linux.byebyebryan.com/");
+        assert.equal(await page.locator(".site-header .brand").innerText(), "Bryan’s Linux");
+        checks += 5;
         const workflows = page.locator(".workflow-section");
         assert.equal(await workflows.locator(".workflow-row").count(), 4);
         assert.match(await workflows.locator('a[href$="tour/#information-when-i-want-it"] h3').innerText(), /Information, when I want it\./);
@@ -109,7 +115,7 @@ try {
   }
   await page.goto(origin + "story/");
   await page.waitForURL(origin);
-  assert.match(await page.locator("h1").innerText(), /Two halves/);
+  assert.match(await page.locator("h1").innerText(), /Bryan’s\s+Linux/);
   checks += 2;
   await page.goto(origin);
   await page.locator('nav a', { hasText: "Setup" }).click();
@@ -287,10 +293,10 @@ try {
       assert.match(archivedSteps, /Adjust the virtual output volume and mute state/i);
     }
     const mediaPaths = await video.evaluate((element) => ({
-      poster: new URL(element.getAttribute("poster"), document.baseURI).pathname.replace(/^\/niri-plus\//, ""),
-      source: new URL(element.querySelector("source")?.getAttribute("src"), document.baseURI).pathname.replace(/^\/niri-plus\//, ""),
-      fallback: new URL(element.querySelector("a")?.getAttribute("href"), document.baseURI).pathname.replace(/^\/niri-plus\//, ""),
-      download: new URL(element.closest("[data-native-demo]")?.querySelector(".native-demo-download")?.getAttribute("href"), document.baseURI).pathname.replace(/^\/niri-plus\//, ""),
+      poster: new URL(element.getAttribute("poster"), document.baseURI).pathname.replace(/^\//, ""),
+      source: new URL(element.querySelector("source")?.getAttribute("src"), document.baseURI).pathname.replace(/^\//, ""),
+      fallback: new URL(element.querySelector("a")?.getAttribute("href"), document.baseURI).pathname.replace(/^\//, ""),
+      download: new URL(element.closest("[data-native-demo]")?.querySelector(".native-demo-download")?.getAttribute("href"), document.baseURI).pathname.replace(/^\//, ""),
     }));
     assert.equal(mediaPaths.poster, clip.poster);
     assert.equal(mediaPaths.source, clip.video);
@@ -343,8 +349,8 @@ try {
   for (const route of ["", "tour/", "design/", "recipes/rofi-controls/"]) {
     await page.goto(origin + route);
     const mainText = await page.locator("main").innerText();
-    assert.doesNotMatch(mainText, /\bstory\b|\/niri-plus\/story\//i, `retired page reference in current route: ${route || "home"}`);
-    assert.doesNotMatch(await page.content(), /\/niri-plus\/story\//i, `retired page URL in current route metadata: ${route || "home"}`);
+    assert.doesNotMatch(mainText, /\bstory\b|\/story\//i, `retired page reference in current route: ${route || "home"}`);
+    assert.doesNotMatch(await page.content(), /\/story\//i, `retired page URL in current route metadata: ${route || "home"}`);
   }
   checks += 8;
   await page.goto(origin + "design/rofi-controls/");
@@ -650,7 +656,7 @@ try {
   }
   await staticPage.goto(origin + "story/");
   await staticPage.waitForURL(origin);
-  assert.match(await staticPage.locator("h1").innerText(), /Two halves/);
+  assert.match(await staticPage.locator("h1").innerText(), /Bryan’s\s+Linux/);
   checks += 2;
   const currentNoJsClipIds = [...currentClipIds];
   const archiveNoJsClipIds = Object.keys(clipsById).filter((id) => !currentClipIds.has(id));

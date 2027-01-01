@@ -38,20 +38,20 @@ The browser and terminal share the screen over an opaque black background,
 with the focused window marked by a clear border. There is no permanent bar.
 This HTML/CSS composition uses sample content.
 
-<!-- niri-plus:overview -->
+<!-- bryan-linux:overview -->
 The overview shows browser work beside a terminal, with focus on the terminal.
 It is an illustration; no desktop action is performed.
-<!-- /niri-plus:overview -->
+<!-- /bryan-linux:overview -->
 
 The frame below shows the current desktop running in the staged Arch reference:
-Chrome on the Niri Plus homepage beside Kitty/Zsh, with a black workspace and
+Chrome on the former Niri Plus homepage beside Kitty/Zsh, with a black workspace and
 the selected native theme. The terminal uses a clean public sample project.
 [Watch the desktop overview](tour.md#native-reference-demo)
 or explore the earlier [browser/files](tour.md#browser-and-files),
 [terminal](tour.md#terminals-and-agents), and
 [information/clipboard](tour.md#information-when-i-want-it) recordings.
 
-[![Current native staged Arch desktop with the Niri Plus homepage in Chrome beside Kitty over a pure-black workspace.](../assets/arch-reference/desktop-sidebar-800.png)](../assets/arch-reference/desktop-sidebar-800.png)
+[![Staged Arch desktop with the former Niri Plus homepage in Chrome beside Kitty over a pure-black workspace.](../assets/arch-reference/desktop-sidebar-800.png)](../assets/arch-reference/desktop-sidebar-800.png)
 
 *Native 1280×800 staged Arch guest · components 0.4.3 · Chrome 125% browser zoom · compositor scale 1.
 [Open full-size capture](../assets/arch-reference/desktop-sidebar-800.png) ·
@@ -64,10 +64,10 @@ selected row, named picker actions, panel hardware states, a terminal selection,
 and transient feedback. All values are fictional, and controls change these
 illustrations only. Readable content remains available without JavaScript.
 
-<!-- niri-plus:gallery -->
+<!-- bryan-linux:gallery -->
 The gallery shows a launcher, an information panel, a terminal, and neutral
 login/lock surfaces. All content is an illustration with fictional values.
-<!-- /niri-plus:gallery -->
+<!-- /bryan-linux:gallery -->
 
 ## Palette
 
@@ -81,10 +81,10 @@ background, foreground, cursor, selection, and sixteen ANSI values. Its error,
 success, warning, and blue families relate to the desktop without sharing exact
 values. Normal and bright entries have deliberate shade separation.
 
-<!-- niri-plus:palette -->
+<!-- bryan-linux:palette -->
 The swatches list the selected Neutral Slate roles. The terminal uses a complete
 sixteen-color ANSI table.
-<!-- /niri-plus:palette -->
+<!-- /bryan-linux:palette -->
 
 ## Typography and details
 
@@ -93,14 +93,14 @@ symbols together. Source Han Sans CN is the CJK fallback. The specimen shows
 Latin, Chinese, terminal glyphs, selected text, and the shared spacing and focus
 details. It illustrates the selected design; native toolkit rendering can vary.
 
-<!-- niri-plus:typography -->
+<!-- bryan-linux:typography -->
 Noto Sans is the UI face; MesloLGS Nerd Font is the terminal face. Source Han
 Sans CN is the CJK fallback.
-<!-- /niri-plus:typography -->
+<!-- /bryan-linux:typography -->
 
 ## Use the theme
 
-The selected [identity profile source](https://github.com/byebyebryan/niri-plus/blob/main/design/identity.json)
+The selected [identity profile source](https://github.com/byebyebryan/bryan-linux/blob/main/design/identity.json)
 generates the public [identity export](../data/identity.json), the site's
 [appearance CSS](../assets/identity.css), palette specimen, and the
 [Neutral Slate Kitty fragment](../examples/kitty/neutral-slate.conf). The

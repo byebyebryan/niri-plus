@@ -44,7 +44,7 @@ store/lookup; repeat that path after a cold boot before accepting it.
 ## Derive a theme preview from pinned inputs
 
 The upstream input is the standalone Catppuccin SDDM theme, version 1.1.2,
-Mocha Blue. Niri Plus derives neutral colors from this separate archive. Its
+Mocha Blue. Bryan’s Linux derives neutral colors from this separate archive. Its
 SHA-256 is
 `a68fbed896d3066aec1fdaded561e8d20c855f0de4e193bdca4bc0d59ac1e333`. Use the
 verified helper output at `$STAGE` from the

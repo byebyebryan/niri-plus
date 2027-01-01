@@ -98,7 +98,7 @@ one left border; internal information dividers retain their separator color.
 Notification text and controls remain opaque and focus and critical outlines
 remain active. Omitting the block keeps the legacy stylesheet output.
 
-The style is available in the [0.4.3 maintenance backport](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.4.3),
+The style is available in the [0.4.3 maintenance backport](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.4.3),
 which changes only the two appearance implementation files from 0.4.2 and
 retains all 42 other runtime payloads. The current numbered reference selects
 this sidebar appearance.
@@ -123,7 +123,7 @@ selecting that layout:
 
 The current Arch install target selects the unified information panel in
 [fork release 2](https://github.com/byebyebryan/SwayNotificationCenter/releases/tag/niri-plus-2),
-with the matching [components 0.4.3 appearance](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.4.3).
+with the matching [components 0.4.3 appearance](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.4.3).
 The selected profile is:
 
 ```json

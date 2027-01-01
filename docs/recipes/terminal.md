@@ -42,6 +42,11 @@ fragment.
 
 ## Zsh: portable core
 
+The API names below describe the current 0.14 examples. For the numbered
+[Arch setup](../setup-agent.md), keep the published shell and its original
+`niri_plus_shell_*` and `NIRI_PLUS_*` hooks together. The
+[migration notes](../releases.md#moving-from-niri-plus) list the changes.
+
 The selected shell profile retains the working prompt shape and status, with
 personal host setup and credentials removed.
 
@@ -58,19 +63,19 @@ personal host setup and credentials removed.
 The portable [Zsh starter](../../examples/terminal/zshrc) sources the shared
 [init API](../../examples/terminal/init.zsh), initializes the shell, returns
 for agent mode, and finalizes the human shell. The API file only defines
-`niri_plus_shell_init` and `niri_plus_shell_finish` when sourced. Private
+`bryan_linux_shell_init` and `bryan_linux_shell_finish` when sourced. Private
 callers can put their own integrations between those calls and explicitly
-return from their `.zshrc` when `NIRI_PLUS_SHELL_MODE` is `agent`.
+return from their `.zshrc` when `BRYAN_LINUX_SHELL_MODE` is `agent`.
 
-The core derives `NIRI_PLUS_ZSH_HOME` from the location of `init.zsh`. Its
-default plugin root is `NIRI_PLUS_ZSH_HOME/plugins`; the theme root defaults to
+The core derives `BRYAN_LINUX_ZSH_HOME` from the location of `init.zsh`. Its
+default plugin root is `BRYAN_LINUX_ZSH_HOME/plugins`; the theme root defaults to
 the same directory, with Powerlevel10k below `powerlevel10k/`. Set
-`NIRI_PLUS_ZSH_PLUGIN_DIR` and `NIRI_PLUS_ZSH_THEME_DIR` to use a staged
+`BRYAN_LINUX_ZSH_PLUGIN_DIR` and `BRYAN_LINUX_ZSH_THEME_DIR` to use a staged
 dependency tree. The portable history and completion defaults use XDG state and
-cache paths. Callers can override them with `NIRI_PLUS_ZSH_HISTORY_FILE` and
-`NIRI_PLUS_ZSH_COMPDUMP` without moving existing data.
+cache paths. Callers can override them with `BRYAN_LINUX_ZSH_HISTORY_FILE` and
+`BRYAN_LINUX_ZSH_COMPDUMP` without moving existing data.
 
-`niri_plus_shell_pre_init` is an optional function hook for integrations such
+`bryan_linux_shell_pre_init` is an optional function hook for integrations such
 as Ghostty. It runs for human shells after history setup and before completion
 and plugins. The finalizer runs optional zoxide/fzf initialization and loads
 syntax highlighting last, after caller integrations that may change ZLE widgets.
@@ -88,14 +93,14 @@ file descriptor on line completion or shell exit.
 
 | Difference | Shared-core choice |
 | --- | --- |
-| Native Zsh initializes history before agent detection; the shared API computes mode first. | `NIRI_PLUS_ZSH_AGENT_HISTORY=skip` is the portable default. The personal compatibility setting `legacy` retains history initialization before returning in agent mode. |
-| Native history and completion paths differ from the portable XDG defaults. | `NIRI_PLUS_ZSH_HISTORY_FILE` and `NIRI_PLUS_ZSH_COMPDUMP` let the caller retain both existing paths. The core does not migrate either file. |
+| Native Zsh initializes history before agent detection; the shared API computes mode first. | `BRYAN_LINUX_ZSH_AGENT_HISTORY=skip` is the portable default. The personal compatibility setting `legacy` retains history initialization before returning in agent mode. |
+| Native history and completion paths differ from the portable XDG defaults. | `BRYAN_LINUX_ZSH_HISTORY_FILE` and `BRYAN_LINUX_ZSH_COMPDUMP` let the caller retain both existing paths. The core does not migrate either file. |
 | Ghostty, SDK, kubectl, pyenv, editor, and browser setup exists only in the personal startup. | Ghostty can use the pre-init hook. Other personal integrations stay in the caller between init and finish. |
 | Native prompt source uses fixed proc/sys paths and the watcher does not guard a failed worker write. | The shared source keeps the portable fixture roots, quiet single-value reads, and worker exit guard. Defaults still read `/proc` and `/sys`; five-second hardware/network caching and the one-second refresh cadence remain. |
 | Native prompt source has raw ANSI values that the managed templates map to the selected palette. | The shared prompt keeps the rendered semantic roles: blue path, green success, yellow warning, red error, and the selected neutral/connected roles. |
 
-`NIRI_PLUS_ZSH_AGENT_HISTORY` accepts only `skip` or `legacy`. `NIRI_PLUS_SHELL_MODE`
-is recomputed by `niri_plus_shell_init` and remains a non-exported shell variable.
+`BRYAN_LINUX_ZSH_AGENT_HISTORY` accepts only `skip` or `legacy`. `BRYAN_LINUX_SHELL_MODE`
+is recomputed by `bryan_linux_shell_init` and remains a non-exported shell variable.
 
 ### Requirements and install
 
@@ -111,7 +116,9 @@ On Arch, include `less` with Git for ordinary interactive pager commands such
 as `git log`, unless you have explicitly selected another pager. Use
 `git --no-pager log` when you want output directly in the terminal.
 
-The main walkthrough exports `SOURCE` as the verified examples tree. Choose a
+The main walkthrough exports `SOURCE` as the verified 0.4.3 examples tree.
+For the new API, set `SOURCE` to the reviewed 0.14 checkout instead and
+choose a separate destination such as `~/.local/share/bryan-linux/zsh`. Choose a
 new directory below your home directory and run the staged fetcher manually:
 
 ```sh

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from urllib.parse import unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("niri_plus_build", ROOT / "scripts/build.py")
+spec = importlib.util.spec_from_file_location("bryan_linux_build", ROOT / "scripts/build.py")
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 
@@ -82,13 +82,13 @@ def demo_provenance_fixture():
 
 class BuildContracts(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(prefix="niri-plus-check-")
+        self.directory = tempfile.TemporaryDirectory(prefix="bryan-linux-check-")
         self.addCleanup(self.directory.cleanup)
         self.output = Path(self.directory.name) / "site"
 
     def test_complete_site_has_checked_links_and_only_allowlisted_planning_docs(self):
         result = builder.build(self.output)
-        self.assertEqual(result["pages"], 25)
+        self.assertEqual(result["pages"], 26)
         self.assertGreater(result["local_links"], 200)
         self.assertEqual(
             {path.relative_to(self.output).as_posix() for path in (self.output / "docs").rglob("*") if path.is_file()},
@@ -115,13 +115,39 @@ class BuildContracts(unittest.TestCase):
         self.assertIn("I love terminal life", (ROOT / "docs/story.md").read_text())
         home = (self.output / "index.html").read_text()
         self.assertIn("Components 0.13.1 with sample devices", home)
-        self.assertIn('href="/niri-plus/tour/#demo-daily-controls-800"', home)
-        self.assertIn('href="/niri-plus/assets/demo-daily-controls-800.mp4#t=14"', home)
-        self.assertIn('href="/niri-plus/assets/demo-desktop-sidebar-800.mp4#t=11"', home)
+        self.assertIn('href="/tour/#demo-daily-controls-800"', home)
+        self.assertIn('href="/assets/demo-daily-controls-800.mp4#t=14"', home)
+        self.assertIn('href="/assets/demo-desktop-sidebar-800.mp4#t=11"', home)
         self.assertNotIn("@@", home)
-        self.assertIn('href="/niri-plus/tour/#native-reference-demo"', (self.output / "index.html").read_text())
+        self.assertIn('href="/tour/#native-reference-demo"', (self.output / "index.html").read_text())
         for page in self.output.rglob("*.html"):
             self.assertNotIn("https://github.com/byebyebryan/dotfiles", page.read_text())
+
+    def test_release_guide_and_identity_use_the_new_origin(self):
+        builder.build(self.output)
+        self.assertEqual(builder.SITE, "https://linux.byebyebryan.com/")
+        self.assertEqual(builder.BASE, "/")
+        home = (self.output / "index.html").read_text()
+        self.assertIn("Bryan’s Linux", home)
+        self.assertIn('lang="zh-Hans">老程的 Linux', home)
+        self.assertIn('href="/releases/"', home)
+        self.assertIn("Recorded under the name Niri Plus", home)
+        self.assertIn("linux.byebyebryan.com/assets/social.png", home)
+        self.assertIn("https://github.com/byebyebryan/bryan-linux", home)
+        byline = self.output / "assets/fonts/byline.woff2"
+        self.assertLess(byline.stat().st_size, 8192)
+        releases = (self.output / "releases/index.html").read_text()
+        self.assertIn("January 19", releases)
+        self.assertIn("0.14.0", releases)
+        self.assertIn("components-v0.13.1", releases)
+        self.assertIn("bryan_linux_controls", releases)
+        self.assertIn("Sitemap: " + builder.SITE + "sitemap.xml", (self.output / "robots.txt").read_text())
+        sitemap = (self.output / "sitemap.xml").read_text()
+        self.assertIn("<loc>" + builder.SITE + "releases/</loc>", sitemap)
+        for page in self.output.rglob("*.html"):
+            html = page.read_text()
+            self.assertNotIn("https://dev.byebyebryan.com/niri-plus/", html, page)
+            self.assertNotIn("https://github.com/byebyebryan/niri-plus/", html, page)
 
     def test_retired_story_redirects_without_publishing_the_notes(self):
         builder.build(self.output, portable=True)
@@ -214,7 +240,7 @@ class BuildContracts(unittest.TestCase):
 
     def test_downloadable_receipts_keep_commands_and_link_to_existing_repository_sources(self):
         builder.build(self.output, portable=True)
-        repository_prefix = "https://github.com/byebyebryan/niri-plus/blob/main/"
+        repository_prefix = "https://github.com/byebyebryan/bryan-linux/blob/main/"
         linked_sources = set()
         fences = r"^```[^\n]*\n(.*?)^```\s*$"
         for name in builder.PUBLIC_LOCAL_DOCS:
@@ -453,7 +479,7 @@ class BuildContracts(unittest.TestCase):
         self.assertIn('data-native-demo="controls-800"', archive)
         self.assertIn('data-native-demo="desktop"', archive)
         self.assertNotIn('data-native-demo="overview"', tour)
-        self.assertIn('href="/niri-plus/tour/earlier/"', tour)
+        self.assertIn('href="/tour/earlier/"', tour)
         self.assertIn("Components 0.4.3", tour)
         self.assertIn("Components 0.3.1", archive)
         self.assertIn("Components 0.4.1", archive)
@@ -471,13 +497,13 @@ class BuildContracts(unittest.TestCase):
         self.assertIn("Media provenance", tour)
         self.assertIn("Capture receipt", tour)
         self.assertIn("sharing is not shown in any clip", " ".join(tour.split()))
-        self.assertIn('href="/niri-plus/recipes/files/"', tour)
-        self.assertIn('href="/niri-plus/recipes/terminal/"', tour)
-        self.assertIn('href="/niri-plus/recipes/notifications/"', tour)
-        self.assertIn('href="/niri-plus/recipes/clipboard/"', tour)
+        self.assertIn('href="/recipes/files/"', tour)
+        self.assertIn('href="/recipes/terminal/"', tour)
+        self.assertIn('href="/recipes/notifications/"', tour)
+        self.assertIn('href="/recipes/clipboard/"', tour)
         design = (self.output / "design/index.html").read_text()
-        self.assertIn('src="/niri-plus/assets/arch-reference/desktop-sidebar-800.png"', design)
-        self.assertIn('href="/niri-plus/tour/#native-reference-demo"', design)
+        self.assertIn('src="/assets/arch-reference/desktop-sidebar-800.png"', design)
+        self.assertIn('href="/tour/#native-reference-demo"', design)
         provenance = json.loads((self.output / "assets/provenance.json").read_text())
         self.assertEqual(len(provenance["desktop_demos"]["clips"]), 15)
         self.assertTrue(all(item["human_review"] == "pending" for item in provenance["desktop_demos"]["clips"]))
@@ -622,7 +648,7 @@ class BuildContracts(unittest.TestCase):
         ]
         for path in current_pages:
             page = path.read_text()
-            self.assertNotRegex(page, r"\bstory\b|/niri-plus/story/", str(path))
+            self.assertNotRegex(page, r"\bstory\b|/story/", str(path))
 
     def test_historical_component_record_retains_its_original_acceptance(self):
         producer = json.loads((ROOT / "data/history/components-0.3.1.json").read_text())
@@ -736,7 +762,7 @@ class BuildContracts(unittest.TestCase):
                        "http://[::1]/", "https://WORKSTATION./", "file:///tmp/preview.html"):
             with self.subTest(target=target), self.assertRaises(ValueError):
                 builder.public_url("setup/agent.md", target)
-        for target in ("../reference/", "#terminal", "https://github.com/byebyebryan/niri-plus"):
+        for target in ("../reference/", "#terminal", "https://github.com/byebyebryan/bryan-linux"):
             with self.subTest(target=target):
                 self.assertEqual(builder.public_url("setup/agent.md", target).scheme, "https")
 
@@ -874,7 +900,7 @@ class BuildContracts(unittest.TestCase):
         self.assertIn('href="../assets/identity.css"', text)
         self.assertIn('href="../recipes/terminal/"', text)
         self.assertIn('href="../recipes/appearance/"', text)
-        self.assertIn('href="https://dev.byebyebryan.com/niri-plus/design/"', text)
+        self.assertIn('href="https://linux.byebyebryan.com/design/"', text)
         tour = (self.output / "tour/index.html").read_text()
         self.assertIn('poster="../assets/demo-daily-controls-800.png"', tour)
         self.assertIn('src="../assets/demo-daily-controls-800.mp4"', tour)
@@ -885,7 +911,7 @@ class BuildContracts(unittest.TestCase):
         self.assertIn('href="../assets/demo-desktop-sidebar-800.mp4"', tour)
         self.assertIn('href="../docs/planning/swaync-reference-sync-20261107.md"', tour)
         self.assertIn('href="../tools/vm/desktop/wlr-compat/README.md"', tour)
-        self.assertIn('href="https://dev.byebyebryan.com/niri-plus/tour/"', tour)
+        self.assertIn('href="https://linux.byebyebryan.com/tour/"', tour)
         archive = (self.output / "tour/earlier/index.html").read_text()
         self.assertIn('poster="../../assets/demo-overview.png"', archive)
         self.assertIn('src="../../assets/demo-overview.mp4"', archive)
@@ -904,7 +930,7 @@ class BuildContracts(unittest.TestCase):
         self.assertIn('href="../assets/demo-terminal.mp4"', portable)
         self.assertIn('src="../assets/demo-terminal.png"', portable)
         self.assertIn(f'href="{builder.SITE}tour/"', portable)
-        self.assertNotIn(builder.BASE + "assets/demo-terminal", portable)
+        self.assertNotRegex(portable, r'(?:href|poster|src)="/assets/demo-terminal')
         page = builder.Page(portable)
         media_links = [target for target in page.links if "demo-terminal." in target]
         self.assertCountEqual(media_links, [

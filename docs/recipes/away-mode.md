@@ -33,7 +33,7 @@ The helper uses existing readable physical evdev input or
 `libwayland-client` with `ext-idle-notify` version 2. No additional raw-input
 permissions, group membership or device rules are required.
 
-Start from the root of a reviewed Niri Plus checkout. Record its revision; the
+Start from the root of a reviewed Bryan’s Linux checkout. Record its revision; the
 profile later in this recipe comes from this checkout, not the frozen 0.4.3
 `$SOURCE` tree:
 

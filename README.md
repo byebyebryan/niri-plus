@@ -1,8 +1,14 @@
-# Niri Plus
+# Bryan’s Linux
 
-A personal Niri desktop shaped around Chrome, terminals, and coding agents.
+**老程的 Linux** · My personal desktop shell for Arch Linux, built around
+[Niri](https://github.com/YaLTeR/niri), Rofi, SwayNC and Kitty. It brings
+together the browser, terminals, coding agents and everyday system controls.
+This is an independent project for an existing Linux installation.
 
-**[Explore Niri Plus →](https://dev.byebyebryan.com/niri-plus/)**
+Formerly **Niri Plus**. The [release guide](docs/releases.md) explains which
+version to use, what changes in 0.14 and how the monthly release window works.
+
+**[Explore Bryan’s Linux →](https://linux.byebyebryan.com/)**
 
 Take [the tour](docs/tour.md), or explore the
 [setup overview](docs/setup.md) for reference and explanation. For installation,
@@ -24,15 +30,20 @@ npx playwright install chromium
 .venv/bin/python -B scripts/export-components.py --check
 .venv/bin/python -B scripts/check-desktop.py
 .venv/bin/python -B scripts/check-terminal.py
-.venv/bin/python -B scripts/build.py --output /tmp/niri-plus-site
-node scripts/check-browser.mjs /tmp/niri-plus-site
+.venv/bin/python -B scripts/build.py --output /tmp/bryan-linux-site
+node scripts/check-browser.mjs /tmp/bryan-linux-site
 ```
 
-Choose a new empty output directory for each site build. To preview the public
-project path locally, build into `/tmp/niri-plus-preview/niri-plus`, serve its
-parent, then open `http://127.0.0.1:8000/niri-plus/`.
+Choose a new empty output directory for each build. To preview the site at
+its public root, run `python3 -m http.server --bind 127.0.0.1 --directory /tmp/bryan-linux-site 8000`
+and open `http://127.0.0.1:8000/`. Use `--portable` when building a review
+copy that will live under a different path.
 
-Published components 0.9.2 include an opt-in
+## Published versions
+
+See [releases](docs/releases.md) for version selection and the monthly
+calendar. The installation guide uses the published 0.4.3 core with optional
+features selected separately. Published components 0.9.2 include an opt-in
 [unified session screen](docs/recipes/session.md#optional-unified-session-screen).
 Ctrl+Alt+Delete opens the action grid only when its portable profile is selected;
 the published release catalog and numbered reference remain separate. The
@@ -52,9 +63,9 @@ provenance; the earlier 0.4.1 replay remains historical.
 Managed-host rollout is recorded separately in [setup status](data/setup.json)
 ([release-2 supplement](docs/planning/swaync-reference-release2-20261114.md)). The
 previous 0.4.1 setup guide remains available at
-[source revision 4672016](https://github.com/byebyebryan/niri-plus/blob/4672016e7cfe4f4631b67209636b0720e9068784/docs/setup-agent.md).
+[source revision 4672016](https://github.com/byebyebryan/bryan-linux/blob/4672016e7cfe4f4631b67209636b0720e9068784/docs/setup-agent.md).
 
-Published [components 0.10.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.10.0) add an optional
+Published [components 0.10.0](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.10.0) add an optional
 [desktop-wide Close All helper](docs/recipes/desktop-utilities.md#optional-close-all).
 It snapshots window IDs once and preserves application save dialogs. Its
 Mod+Shift+Q profile is opt-in and leaves Mod+Q unchanged. Consumers verify the
@@ -63,7 +74,7 @@ immutable archive and select only the helper/profile beside their existing pins.
 The build and module checks work offline after dependencies are installed. They
 use declared repository inputs; they do not inspect or operate a desktop.
 
-[Components 0.13.1](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.1)
+[Components 0.13.1](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.13.1)
 include [six Rofi controls](docs/recipes/rofi-controls.md#daily-controls).
 Open `Mod+D`, choose **System** and type a task such as `keep screen on`
 or `power saver`. Each picker also opens directly. Audio now asks before
@@ -131,6 +142,12 @@ reused media in `assets/provenance.json`, retain licenses, and keep generated
 site output and local environments untracked.
 
 ## Publishing
+
+The [release calendar and checklist](docs/releases.md) separate site updates
+from versioned software. The first planned tag in the new series is `v0.14.0`.
+`components/metadata.json` supplies the sole product version. The npm package
+is private build tooling. Use `manifest.json`, `dependencies.json` and
+`SHA256SUMS` from the same output directory as the release archive.
 
 GitHub Actions checks and publishes the site from `main` through GitHub Pages.
 The site build verifies local links, page metadata, public inventory and

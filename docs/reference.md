@@ -1,6 +1,6 @@
 # The desktop at a glance
 
-The keyboard table covers the Niri Plus baseline assembled by the setup guide,
+The keyboard table covers the Bryan’s Linux baseline assembled by the setup guide,
 including shortcuts for optional picker integrations. Portable examples and
 component guides let you adopt the parts you want.
 
@@ -32,7 +32,7 @@ capture dates. Earlier host evidence remains in the dated
 
 `Mod` is Niri's compositor modifier, normally Super on a regular session.
 
-<!-- niri-plus:keys -->
+<!-- bryan-linux:keys -->
 | Task | Binding |
 | --- | --- |
 | Applications | Mod+D |
@@ -54,7 +54,7 @@ capture dates. Earlier host evidence remains in the dated
 | Maximize column | Mod+F |
 | Fullscreen window | Mod+Shift+F |
 | Screenshot | Print |
-<!-- /niri-plus:keys -->
+<!-- /bryan-linux:keys -->
 
 `Mod+Shift+P` uses Niri's immediate `power-off-monitors` action; fresh input wakes
 the displays. The [away-mode recipe](recipes/away-mode.md) offers a separate
@@ -158,13 +158,13 @@ role metadata; its 23-target/no-write repeat results remain in
 [the dated 0.4.1 delivery history](../data/history/setup-0.4.1.json). Fresh guest,
 managed delivery, physical hardware and human visual acceptance are separate.
 
-<!-- niri-plus:snapshot -->
+<!-- bryan-linux:snapshot -->
 The producer, consumer, host results, and selected identity hash are recorded in
 [the delivery record](../data/setup.json). Public examples identify their
 origin in [the example manifest](../examples/manifest.json). All files needed by
 these example recipes are included here; access to my private dotfiles is not
 required.
-<!-- /niri-plus:snapshot -->
+<!-- /bryan-linux:snapshot -->
 
 ## Appearance
 

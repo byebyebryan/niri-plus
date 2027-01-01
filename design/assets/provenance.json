@@ -65,6 +65,15 @@
       "license": "assets/licenses/source-han.txt"
     },
     {
+      "path": "assets/fonts/byline.woff2",
+      "sha256": "4b6814629f197e78947d4c86d0e7452ce9e2de3ecfd9327d7e7ea86559d8a475",
+      "family": "Byline Han",
+      "package": "adobe-source-han-sans-cn-fonts 2.005-2",
+      "source_sha256": "e15e47db3bdfef885fe35733d2358fdcb5186a707eecc03510d22ca43333bef0",
+      "transformation": "Three glyphs for 老程的 from the bundled Source Han Sans CN WOFF2. Subset and renamed with fontTools 4.69.1.",
+      "license": "assets/licenses/source-han.txt"
+    },
+    {
       "path": "assets/icons/files.svg",
       "sha256": "fd3cf3c2ddd01ce4877e45ccfe9fe4f8ece6573890c95aa1b5bf4d36e3b568da",
       "source": "KDE Breeze Dark system-file-manager.svg",

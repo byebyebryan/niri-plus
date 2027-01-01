@@ -4,6 +4,9 @@ My desktop follows what I'm doing: interacting with the web, building in a
 terminal, or returning to work somewhere else. These are the small routines
 that shaped it.
 
+The recordings show the desktop before I renamed it from Niri Plus to
+Bryan’s Linux. Each clip identifies the version and any sample devices.
+
 ## Device controls
 
 When I need the screen to stay on, I open Apps with `Mod+D`, choose **System**
@@ -13,25 +16,25 @@ If I already know which picker I need, I can open it directly.
 The recording shows all six 0.13.1 controls with sample devices. Choose a
 chapter to jump to the setting you need.
 
-<!-- niri-plus:demo-daily-controls-800 -->
+<!-- bryan-linux:demo-daily-controls-800 -->
 [Watch the silent 0.13.1 recording](../assets/demo-daily-controls-800.mp4).
 Open Apps (0:11), search System (0:14), set a temporary display hold in
 Power (0:20), review an audio change (0:34), compare Wi-Fi adapters (0:49),
 keep a Bluetooth pairing (0:57) and adjust brightness (1:11).
-<!-- /niri-plus:demo-daily-controls-800 -->
+<!-- /bryan-linux:demo-daily-controls-800 -->
 
 [Set up the six controls](recipes/rofi-controls.md#install-with-an-agent)
 or [see the Arch reference recording](#native-reference-demo).
 
 ## Explore the workflow
 
-<!-- niri-plus:workbench -->
+<!-- bryan-linux:workbench -->
 [Browse the guide](../assets/workflow-browser-daily-800.png),
 [check the project in Kitty](../assets/workflow-terminal-daily-800.png)
 and [open System with sample devices](../assets/workflow-controls-daily-800.png).
 The [SwayNC panel](../assets/workflow-panel-sidebar-800.png) comes from the
 separate Arch reference recording.
-<!-- /niri-plus:workbench -->
+<!-- /bryan-linux:workbench -->
 
 ## Browser and files
 
@@ -55,11 +58,11 @@ Kitty is the terminal. Native coding agents stay responsible for their own
 conversations and authentication. Agent Plus provides an entry point into
 dedicated TUI windows: open one, return to one, or request another window.
 
-<!-- niri-plus:agent-desktop -->
+<!-- bryan-linux:agent-desktop -->
 [View the dated 2026-10-31 Agent Plus sample capture](../assets/agent-plus-site-800.png),
 rendered by Rofi with the installed desktop theme. Hosts, environments and window
 titles are documentation samples; no live agent sessions are shown.
-<!-- /niri-plus:agent-desktop -->
+<!-- /bryan-linux:agent-desktop -->
 
 I like commands and configuration that I can inspect, repeat, and ask an agent
 to work with. That same preference connects coding, troubleshooting, and system
@@ -77,11 +80,11 @@ There is no permanent bar. `Mod+N` opens SwayNC for notifications and system
 information. The custom panel brings time/date, CPU, RAM, active NVIDIA GPU information, primary network activity,
 connected Bluetooth devices, and battery information into one divided surface.
 
-<!-- niri-plus:panel-desktop -->
+<!-- bryan-linux:panel-desktop -->
 [View the full 1280×800 desktop capture](../assets/workflow-panel-sidebar-800.png), showing
 SwayNC beside the Niri Plus homepage and Kitty in the staged Arch reference.
 CPU, RAM and Ethernet readings come from the guest.
-<!-- /niri-plus:panel-desktop -->
+<!-- /bryan-linux:panel-desktop -->
 
 The details matter: metrics refresh while the panel is open, missing hardware
 sections hide, and battery estimates follow the reported charge limit. Volume and
@@ -121,11 +124,11 @@ The final Audio scene has an outdated notice. Changing the default can
 redirect active audio, including calls. The [newer controls](#device-controls)
 let you review that change first.
 
-<!-- niri-plus:demo-desktop-sidebar-800 -->
+<!-- bryan-linux:demo-desktop-sidebar-800 -->
 [Watch the Arch reference](../assets/demo-desktop-sidebar-800.mp4).
 Inspect the sample project, open the sidebar, restore Do Not Disturb, then
 inspect the guest’s virtual audio devices.
-<!-- /niri-plus:demo-desktop-sidebar-800 -->
+<!-- /bryan-linux:demo-desktop-sidebar-800 -->
 
 The [earlier recordings](tour-earlier.md) include the original Audio and
 Network walkthrough and retain their source pins and media bytes.

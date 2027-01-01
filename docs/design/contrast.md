@@ -11,7 +11,7 @@ that selection. This comparison retains the earlier baseline and alternatives.
 The later pure-black workspace and charcoal overview surround are shown in
 the current design; the desktop specimens here compare UI surface palettes.
 
-<!-- niri-plus:contrast -->
+<!-- bryan-linux:contrast -->
 ## Desktop comparison
 
 Compare the delivered Neutral Slate palette with a crisper proposal. The
@@ -44,7 +44,7 @@ stays the same in every version; terminal ANSI changes do not recolor it.
 
 All specimens are HTML/CSS illustrations with fictional values. They do not
 operate desktop controls or establish native rendering or OLED acceptance.
-<!-- /niri-plus:contrast -->
+<!-- /bryan-linux:contrast -->
 
 ## Review in daily use
 

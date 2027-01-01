@@ -4,7 +4,7 @@ Niri owns the windows and navigation. A few selected applications and session
 services fill in the rest of the desktop. The arrangement reflects how I work
 and how I prefer to maintain it.
 
-<!-- niri-plus:architecture -->
+<!-- bryan-linux:architecture -->
 Chrome and Dolphin serve browser and file interaction. Kitty and native coding
 agents serve terminal work. Niri arranges their windows. Rofi provides launchers;
 SwayNC provides notifications and system information. Session services handle
@@ -12,7 +12,7 @@ clipboard collection, automatic idle policy, manual display-away, locking,
 authorization, and battery monitoring. Chezmoi owns my configuration and
 deployment. The optional away latch has its own session service and does not
 add another automatic idle or suspend policy.
-<!-- /niri-plus:architecture -->
+<!-- /bryan-linux:architecture -->
 
 ## The desktop layer
 
@@ -103,7 +103,7 @@ examples without requiring my personal deployment system.
 
 | Owner | Responsibility |
 | --- | --- |
-| [Niri Plus](https://github.com/byebyebryan/niri-plus) | This desktop story, assembly guides, reusable desktop/shell/appearance modules, and generated public examples. See the [component source map](components.md). |
+| [Bryan’s Linux](https://github.com/byebyebryan/bryan-linux) | Desktop assembly guides and reusable desktop, shell and appearance modules, and generated public examples. See the [component source map](components.md). |
 | Private chezmoi source | My personal environment, machine and utility admission, policies, native preference projection, and deployment. |
 | [SwayNC fork](https://github.com/byebyebryan/SwayNotificationCenter) | The panel implementation, activation behavior, and fork packaging. |
 | [Rofi SSH Plus](https://github.com/byebyebryan/rofi-ssh-plus), [Rofi Tmux Plus](https://github.com/byebyebryan/rofi-tmux-plus), [Rofi Agent Plus](https://github.com/byebyebryan/rofi-agent-plus) | Each picker owns its launch contract, action behavior, and implementation. |

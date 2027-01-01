@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Niri Plus from readable Markdown and reviewed static assets."""
+"""Build Bryan’s Linux from readable Markdown and reviewed static assets."""
 from __future__ import annotations
 
 import argparse
@@ -26,16 +26,17 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from components.appearance.render import render as render_appearance
 
-SITE = "https://dev.byebyebryan.com/niri-plus/"
+SITE = "https://linux.byebyebryan.com/"
 BASE = urlsplit(SITE).path
 PAGES = {
     "recipes/away-mode/": ("docs/recipes/away-mode.md", "Keep Niri displays off during unattended browser-agent work with an optional manual away mode."),
-    "design/": ("docs/design.md", "Neutral Slate: appearance, behavior, palette, typography, and setup for the Niri Plus desktop."),
+    "design/": ("docs/design.md", "Neutral Slate: appearance, behavior, palette, typography, and setup for the Bryan’s Linux desktop."),
     "design/contrast/": ("docs/design/contrast.md", "Compare a clearer warm desktop and a separate pure-black terminal palette with the current Neutral Slate design."),
     "tour/": ("docs/tour.md", "Watch daily Rofi controls in Niri and explore browser, terminal, notification and remote workflows."),
     "tour/earlier/": ("docs/tour-earlier.md", "Earlier native Arch recordings, retained with their original capture dates, source pins and appearance."),
     "architecture/": ("docs/architecture.md", "How Niri, SwayNC, Rofi, Kitty, and small session services fit together."),
-    "components/": ("docs/components.md", "Canonical Niri Plus component sources, public exports, consumer boundaries, and release status."),
+    "releases/": ("docs/releases.md", "Choose a desktop version, check the release calendar and prepare for the move to Bryan’s Linux."),
+    "components/": ("docs/components.md", "Canonical Bryan’s Linux component sources, public exports, consumer boundaries, and release status."),
     "setup/": ("docs/setup.md", "A concise overview of the Arch reference desktop, what it includes, and the choices to make."),
     "setup/agent/": ("docs/setup-agent.md", "Ordered Arch setup instructions for agents: inputs, commands, stage gates, verification and recovery."),
     "recipes/notifications/": ("docs/recipes/notifications.md", "SwayNC, the custom system panel, and notification integration under Niri."),
@@ -100,6 +101,7 @@ DEMO_ASSET_LICENSES = {
     for path in DEMO_ASSETS
 }
 FONT_ASSETS = {f"assets/{directory}/{font}.{suffix}" for font in ["noto", "noto-medium", "noto-semibold", "meslo", "source-han"] for directory, suffix in [("fonts", "woff2"), ("licenses", "txt")]}
+FONT_ASSETS.add("assets/fonts/byline.woff2")
 GENERATED = {"data/identity.json", "data/contrast-study.json", "assets/identity.css", "assets/fonts/provenance.json", "examples/kitty/neutral-slate.conf", "setup/agent.md"}
 PUBLIC_TOOLS = {
     "scripts/check-desktop-away.py",
@@ -895,7 +897,7 @@ def public_markdown(source, output_name, *, repository_links=False):
                 if not original.is_relative_to(ROOT.resolve()) or not original.is_file():
                     raise ValueError(f"{source}: missing repository reference {target}")
                 suffix = ("?" + url.query if url.query else "") + ("#" + url.fragment if url.fragment else "")
-                resolved = "https://github.com/byebyebryan/niri-plus/blob/main/" + path + suffix
+                resolved = "https://github.com/byebyebryan/bryan-linux/blob/main/" + path + suffix
             if resolved.startswith(BASE):
                 url = urlsplit(resolved[len(BASE):])
                 resolved = posixpath.relpath(url.path or ".", posixpath.dirname(output_name) or ".")
@@ -1048,7 +1050,7 @@ def render_markdown(source):
     text = (ROOT / source).read_text()
     parser = MarkdownIt("commonmark", {"html": False}).enable("table")
     enhancements = {}
-    pattern = re.compile(r"^<!-- niri-plus:([a-z0-9-]+) -->\n(.*?)\n<!-- /niri-plus:\1 -->$", re.M | re.S)
+    pattern = re.compile(r"^<!-- bryan-linux:([a-z0-9-]+) -->\n(.*?)\n<!-- /bryan-linux:\1 -->$", re.M | re.S)
 
     def slot(match):
         name, fallback = match.groups()
@@ -1065,7 +1067,7 @@ def render_markdown(source):
         return fallback if name == "keys" else key
 
     text = pattern.sub(slot, text)
-    if "<!-- niri-plus:" in text or "<!-- /niri-plus:" in text:
+    if "<!-- bryan-linux:" in text or "<!-- /bryan-linux:" in text:
         raise ValueError(f"{source}: unmatched enhancement")
     tokens = parser.parse(text)
     headings = []
@@ -1104,12 +1106,12 @@ def render_markdown(source):
     title = (ROOT / source).read_text().splitlines()[0].removeprefix("# ")
     toc = ''.join(f'<a href="#{a}">{escape(t)}</a>' for a, t in headings)
     if source == "docs/design/contrast.md":
-        return title, f'<article class="wrap contrast-study"><p class="eyebrow">Niri Plus / Contrast study</p>{body}</article>'
+        return title, f'<article class="wrap contrast-study"><p class="eyebrow">Bryan’s Linux / Contrast study</p>{body}</article>'
     audience = {"docs/setup.md": "Setup overview", "docs/setup-agent.md": "Agent instructions", "docs/tour-earlier.md": "Earlier recordings"}.get(source, "Desktop guide")
     next_route, next_label = ("setup/agent/", "Set up with an agent") if source == "docs/setup.md" else ("setup/", "Setup overview")
     if source == "docs/tour-earlier.md":
         next_route, next_label = "tour/", "Current desktop tour"
-    body = f'<div class="wrap document-layout"><aside class="on-this-page" aria-label="On this page"><details class="sidebar-contents"><summary aria-label="Page contents" title="Show page contents"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5" stroke="currentColor"/><path d="M7 4v12" stroke="currentColor"/><path d="M4 7h1M4 10h1M4 13h1" stroke="currentColor"/></svg><span>On this page</span></summary><div class="sidebar-links">{toc}</div></details></aside><article class="prose"><p class="eyebrow">Niri Plus / {audience}</p>{body}<div class="article-end"><a href="{BASE}{next_route}">{next_label} →</a><a href="https://github.com/byebyebryan/niri-plus/blob/main/{source}">Read on GitHub ↗</a></div></article></div>'
+    body = f'<div class="wrap document-layout"><aside class="on-this-page" aria-label="On this page"><details class="sidebar-contents"><summary aria-label="Page contents" title="Show page contents"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5" stroke="currentColor"/><path d="M7 4v12" stroke="currentColor"/><path d="M4 7h1M4 10h1M4 13h1" stroke="currentColor"/></svg><span>On this page</span></summary><div class="sidebar-links">{toc}</div></details></aside><article class="prose"><p class="eyebrow">Bryan’s Linux / {audience}</p>{body}<div class="article-end"><a href="{BASE}{next_route}">{next_label} →</a><a href="https://github.com/byebyebryan/bryan-linux/blob/main/{source}">Read on GitHub ↗</a></div></article></div>'
     return title, body
 
 
@@ -1128,8 +1130,8 @@ def shell(route, title, description, body):
 
 def redirect_page(route, target):
     relative = posixpath.relpath(target or ".", route) + "/"
-    body = f'<article class="wrap prose"><h1>Continue to Niri Plus</h1><p><a href="{BASE}{target}">Open Niri Plus →</a></p></article>'
-    page = shell(target, "Niri Plus", "Explore the Niri Plus desktop.", body)
+    body = f'<article class="wrap prose"><h1>Continue to Bryan’s Linux</h1><p><a href="{BASE}{target}">Open Bryan’s Linux →</a></p></article>'
+    page = shell(target, "Bryan’s Linux", "Explore the Bryan’s Linux desktop.", body)
     metadata = f'<meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url={relative}">'
     return page.replace("</head>", metadata + "\n</head>")
 
@@ -1181,7 +1183,7 @@ def public_url(page, target):
 
 def validate(output):
     validate_desktop_demo_sources()
-    inventory = {"index.html", *(route + "index.html" for route in (*PAGES, *REDIRECTS)), *public_files(), "sitemap.xml", ".nojekyll"}
+    inventory = {"index.html", *(route + "index.html" for route in (*PAGES, *REDIRECTS)), *public_files(), "sitemap.xml", "robots.txt", ".nojekyll"}
     actual = {p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()}
     if actual != inventory:
         raise ValueError(f"public inventory mismatch: missing={inventory-actual}, extra={actual-inventory}")
@@ -1297,7 +1299,7 @@ def build(output, portable=False):
             source = ROOT / "site" / Path(name).name
         shutil.copyfile(source, target)
     home = partial("home.html").replace("@@WORKBENCH@@", workbench())
-    (output / "index.html").write_text(shell("", "A desktop for the way I work", "Bryan's personal Niri desktop. Chrome, terminals, coding agents, and small integrations, with a tour and practical setup guides.", home))
+    (output / "index.html").write_text(shell("", "A keyboard-driven desktop for Arch Linux", "Bryan’s Linux is my personal desktop shell built around Niri. Chrome, terminals, coding agents, and small integrations, with a tour and practical setup guides.", home))
     for route, (source, description) in PAGES.items():
         title, body = render_markdown(source)
         target = output / route / "index.html"
@@ -1308,6 +1310,7 @@ def build(output, portable=False):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(redirect_page(route, destination))
     (output / ".nojekyll").touch()
+    (output / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}sitemap.xml\n")
     (output / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{SITE}{route}</loc></url>' for route in ["", *PAGES]) + '</urlset>\n')
     if portable:
         for page in output.rglob("*.html"):

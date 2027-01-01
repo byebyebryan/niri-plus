@@ -48,7 +48,7 @@ def link(source,target):
     if resolved=='assets/identity.css':return 'identity.css'
     if resolved=='examples/kitty/neutral-slate.conf':return 'neutral-slate.conf'
     if resolved.startswith('docs/'):
-        return 'https://github.com/byebyebryan/niri-plus/blob/main/'+resolved
+        return 'https://github.com/byebyebryan/bryan-linux/blob/main/'+resolved
     raise ValueError(f'{source}: unmapped link {target}')
 
 
@@ -65,7 +65,7 @@ def guide(source):
     md.renderer.rules['table_close']=lambda *_:'</table></div>\n'
     body=md.renderer.render(tokens,md.options,{})
     title=(REPO/source).read_text().splitlines()[0].removeprefix('# ')
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)} — Niri Plus design</title><link rel="stylesheet" href="review.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="report-header"><div class="page-width header-row"><a class="wordmark" href="index.html">niri<span>+</span><small>DESKTOP DESIGN REVIEW</small></a><nav aria-label="Design navigation"><a href="index.html">Visual review</a><a href="brief.html">Brief</a><a href="identity.html">Identity</a><a href="implementation.html">Implementation</a></nav></div></header><main class="guide" id="main" tabindex="-1"><p class="kicker">Design proposal · not deployed</p>{body}<p><a href="index.html">← Back to the visual review</a></p></main></body></html>'''
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)} — Bryan’s Linux design</title><link rel="stylesheet" href="review.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="report-header"><div class="page-width header-row"><a class="wordmark" href="index.html">niri<span>+</span><small>DESKTOP DESIGN REVIEW</small></a><nav aria-label="Design navigation"><a href="index.html">Visual review</a><a href="brief.html">Brief</a><a href="identity.html">Identity</a><a href="implementation.html">Implementation</a></nav></div></header><main class="guide" id="main" tabindex="-1"><p class="kicker">Design proposal · not deployed</p>{body}<p><a href="index.html">← Back to the visual review</a></p></main></body></html>'''
 
 
 class Page(HTMLParser):

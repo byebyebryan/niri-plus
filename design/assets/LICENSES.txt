@@ -12,8 +12,9 @@ MesloLGS Nerd Font: meslo.txt
   https://github.com/ryanoasis/nerd-fonts
 JetBrainsMono Nerd Font: jetbrains.txt
   https://github.com/ryanoasis/nerd-fonts
-Source Han Sans CN: source-han.txt
+Source Han Sans CN and the renamed Byline Han subset: source-han.txt
   https://github.com/adobe-fonts/source-han-sans
+  Byline Han retains just 老程的 for the site heading. See provenance.json.
 
 The five Breeze Dark SVG icons are unmodified files from breeze-icons 6.31.0-1.
 Copyright KDE Breeze contributors. The installed package declares

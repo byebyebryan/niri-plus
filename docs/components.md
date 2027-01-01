@@ -1,10 +1,12 @@
 # Components and source ownership
 
-Niri Plus keeps the small shared implementations used by this desktop in a
-versioned public bundle. This page maps those sources to their downloadable
-examples, identifies what remains personal configuration, and records the
-current qualification state. It is a maintenance reference, not a workstation
-installer.
+Bryan’s Linux publishes the shared desktop, appearance and shell code in one
+versioned bundle. The [release guide](releases.md) distinguishes current
+development, the most recent published controls and the Arch reference.
+
+**Development version 0.14.0** uses the new Bryan’s Linux names. The current
+examples follow that source. Use the complete published bundle for a released
+installation. Older recordings and installation records use the name Niri Plus.
 
 Use maintained distribution or upstream channels for general dependencies.
 Verify the required capabilities and behavior on the target. Identify
@@ -30,7 +32,7 @@ the checks.
 Direct-control desktop-entry downloads live under
 `examples/desktop/direct-controls/`; the existing entries are frozen 0.3.1
 baseline/recovery examples. Downloadable wrappers require the complete sibling
-`lib/niri_plus_controls` package.
+`lib/bryan_linux_controls` package in 0.14. Older releases use `lib/niri_plus_controls`.
 
 ## Arch reference qualification
 
@@ -52,18 +54,18 @@ The earlier [package-17 sync receipt](planning/swaync-reference-sync-20261107.md
 records its scoped checks and native captures. The package-18 pin reset kept
 the package-17 runtime paths byte-identical (`src/`, `data/`, `meson.build`,
 `meson_options.txt`, `man/`). The [0.4.1 replay receipt](planning/black-workspace-receipt.md#fresh-arch-reference)
-and [0.4.1 setup guide](https://github.com/byebyebryan/niri-plus/blob/4672016e7cfe4f4631b67209636b0720e9068784/docs/setup-agent.md)
+and [0.4.1 setup guide](https://github.com/byebyebryan/bryan-linux/blob/4672016e7cfe4f4631b67209636b0720e9068784/docs/setup-agent.md)
 retain their original selection.
 
 ## Public source and example map
 
 | Module | Canonical source in the 0.4.3 reference bundle | Public examples and downloads | Consumer boundary |
 | --- | --- | --- | --- |
-| Desktop | [`components/desktop/`](https://github.com/byebyebryan/niri-plus/tree/07cf4a393314c195ace7e66d162f21d3a2f73136/components/desktop) | [`desktop-session-ready`](../examples/desktop/desktop-session-ready), [`notify-volume`](../examples/feedback/notify-volume), and [`desktop-power`](../examples/session/desktop-power) | Chezmoi supplies host admission, power policy, package choices and existing service wiring. The two session-readiness downloads come from one source. |
-| Shell | [`components/shell/`](https://github.com/byebyebryan/niri-plus/tree/07cf4a393314c195ace7e66d162f21d3a2f73136/components/shell) | The [Zsh starter](../examples/terminal/zshrc), [init module](../examples/terminal/init.zsh), and [opt-in fetcher](../examples/terminal/fetch.py) | Chezmoi keeps the personal startup shim, SDK and tool setup, local defaults and history/cache paths. The shared shell also works headlessly without Niri or Wayland. |
-| Appearance | [`components/appearance/`](https://github.com/byebyebryan/niri-plus/tree/07cf4a393314c195ace7e66d162f21d3a2f73136/components/appearance) | The [Rofi theme](../examples/theme/neutral-slate.rasi), [SwayNC stylesheet](../examples/theme/swaync.css), [Kitty fragment](../examples/kitty/neutral-slate.conf), and standalone [SDDM preview helper](../examples/login/derive-theme.py) | Chezmoi selects the identity and native keys, merges owned preferences, selects machines and owns root installation. |
+| Desktop | [`components/desktop/`](https://github.com/byebyebryan/bryan-linux/tree/07cf4a393314c195ace7e66d162f21d3a2f73136/components/desktop) | [`desktop-session-ready`](../examples/desktop/desktop-session-ready), [`notify-volume`](../examples/feedback/notify-volume), and [`desktop-power`](../examples/session/desktop-power) | Chezmoi supplies host admission, power policy, package choices and existing service wiring. The two session-readiness downloads come from one source. |
+| Shell | [`components/shell/`](https://github.com/byebyebryan/bryan-linux/tree/07cf4a393314c195ace7e66d162f21d3a2f73136/components/shell) | The [Zsh starter](../examples/terminal/zshrc), [init module](../examples/terminal/init.zsh), and [opt-in fetcher](../examples/terminal/fetch.py) | Chezmoi keeps the personal startup shim, SDK and tool setup, local defaults and history/cache paths. The shared shell also works headlessly without Niri or Wayland. |
+| Appearance | [`components/appearance/`](https://github.com/byebyebryan/bryan-linux/tree/07cf4a393314c195ace7e66d162f21d3a2f73136/components/appearance) | The [Rofi theme](../examples/theme/neutral-slate.rasi), [SwayNC stylesheet](../examples/theme/swaync.css), [Kitty fragment](../examples/kitty/neutral-slate.conf), and standalone [SDDM preview helper](../examples/login/derive-theme.py) | Chezmoi selects the identity and native keys, merges owned preferences, selects machines and owns root installation. |
 
-`components/metadata.json` at the [0.4.3 producer revision](https://github.com/byebyebryan/niri-plus/blob/07cf4a393314c195ace7e66d162f21d3a2f73136/components/metadata.json)
+`components/metadata.json` at the [0.4.3 producer revision](https://github.com/byebyebryan/bryan-linux/blob/07cf4a393314c195ace7e66d162f21d3a2f73136/components/metadata.json)
 declares the bundle inputs, public exports and module prerequisites. The
 generated files keep their existing public paths. Their source and hashes are
 recorded in the [example manifest](../examples/manifest.json). Portable profiles
@@ -74,7 +76,7 @@ profile.
 The appearance module returns desktop, terminal, font and role outputs from the
 schema-2 identity. Its color code and the identity pin are separate inputs. The
 SDDM preview helper is a standalone generated file: it can be downloaded and
-run with an unpacked pinned theme and identity without the Niri Plus checkout.
+run with an unpacked pinned theme and identity without the Bryan’s Linux checkout.
 The root installer and activation stay with the private consumer.
 
 ## Personal and independent owners
@@ -99,14 +101,14 @@ Established projects keep their implementation and release authority:
 
 | Project | Owns |
 | --- | --- |
-| [SwayNC fork](https://github.com/byebyebryan/SwayNotificationCenter) | Notification behavior, dashboard widgets, activation, packaging and its own review contract. Niri Plus provides an appearance stylesheet and assembly guidance. |
-| Rofi Plus pickers: [SSH](https://github.com/byebyebryan/rofi-ssh-plus), [Tmux](https://github.com/byebyebryan/rofi-tmux-plus), [Agent](https://github.com/byebyebryan/rofi-agent-plus) | Each picker owns its action protocol, launcher arguments and implementation. Niri Plus documents how to connect them to the desktop. |
+| [SwayNC fork](https://github.com/byebyebryan/SwayNotificationCenter) | Notification behavior, dashboard widgets, activation, packaging and its own review contract. Bryan’s Linux provides an appearance stylesheet and assembly guidance. |
+| Rofi Plus pickers: [SSH](https://github.com/byebyebryan/rofi-ssh-plus), [Tmux](https://github.com/byebyebryan/rofi-tmux-plus), [Agent](https://github.com/byebyebryan/rofi-agent-plus) | Each picker owns its action protocol, launcher arguments and implementation. Bryan’s Linux documents how to connect them to the desktop. |
 | [Agent Observer](https://github.com/byebyebryan/agent-observer) and [Mesh Plus](https://github.com/byebyebryan/mesh-plus) | Runtime observation, peer and transport contracts. Desktop admission does not grant routes or move their state into this bundle. |
 | [Niri](https://github.com/niri-wm/niri), [Kanshi](https://github.com/emersion/kanshi), [ESP32-RLCD](https://github.com/byebyebryan/esp32-rlcd), and [349d](https://github.com/byebyebryan/esp32-349) | Compositor and output-profile behavior, or independent display and notification-mirror firmware. This repo does not select a machine's monitor matches or hardware routes. |
 
 ## Immutable bundle and independent selections
 
-The [0.4.3 SwayNC maintenance backport](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.4.3)
+The [0.4.3 SwayNC maintenance backport](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.4.3)
 adds an opt-in translucent sidebar with matching information and notification
 cards. Only the appearance renderer and identity validator change among its
 44 runtime payloads; all other 42 match 0.4.2. Its independently pinned identity
@@ -119,14 +121,14 @@ Historical recordings retain their component tuple and identity source in
 [media provenance](../assets/provenance.json), with their capture date and
 component version beside the player.
 
-[Components 0.13.1](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.1)
+[Components 0.13.1](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.13.1)
 update 12 controls modules in the 64-file bundle. The other 52 files retain
 their bytes and modes from 0.13.0. [Audio](recipes/rofi-controls.md#audio)
 asks before changing a default and checks the result of each adjustment.
 [Display](recipes/rofi-controls.md#display) restores manual positions on
 profile rollback. System can open while a status service is unresponsive.
 
-[Components 0.13.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.13.0)
+[Components 0.13.0](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.13.0)
 add [Power, Display and System](recipes/rofi-controls.md#daily-controls)
 and expand Audio to individual streams and Bluetooth headset profiles.
 Temporary holds also need the matching `desktop-power` helper. The new
@@ -135,7 +137,7 @@ The 64-file bundle adds 12 files and changes eight from 0.12.0. The
 [installation recipe](recipes/rofi-controls.md#install-with-an-agent) selects
 the controls separately from the rest of the desktop.
 
-[Components 0.12.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.12.0)
+[Components 0.12.0](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.12.0)
 add selectable
 [Wi-Fi and Bluetooth actions](recipes/rofi-controls.md#wi-fi-and-bluetooth-actions)
 and confirmed removal of saved networks and paired devices. Compared with
@@ -149,14 +151,14 @@ All six actions execute after their cancellable countdown; Cancel or Escape
 returns directly to the desktop. The retained
 [manual suspend countdown](recipes/session.md#optional-suspend-countdown) remains available.
 
-[Components 0.11.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.11.0)
+[Components 0.11.0](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.11.0)
 add [optional lid-aware idle suspend](recipes/session.md#optional-battery-timeout-with-the-lid-closed)
 to `desktop-power`. The helper reads the closed-lid timeout from personal
 policy. Only that helper needs to be selected for this feature. Of the 50
 payloads, 47 match 0.10.0 unchanged and the two appearance updates match
 the 0.4.3 backport. The numbered install keeps its existing selection.
 
-Published [components 0.10.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.10.0) add the opt-in
+Published [components 0.10.0](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.10.0) add the opt-in
 [Close All utility](recipes/desktop-utilities.md#optional-close-all): one
 desktop-wide window snapshot followed by ordinary close requests across all
 workspaces and outputs. Its new helper and Mod+Shift+Q profile are independent
@@ -196,7 +198,7 @@ Published **0.9.0** adds the opt-in
 [unified session screen](recipes/session.md#optional-unified-session-screen)
 and a generated portable Niri binding. It reuses the shared guarded action
 path, adds Logout to that screen, separates Display off from Lock, and keeps
-legacy invocation available. Its [immutable release](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.9.0)
+legacy invocation available. Its [immutable release](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.9.0)
 is recorded in the catalog. The session screen and the 0.5.0 Away companion
 are independently selectable alongside the [Arch reference](#arch-reference-qualification).
 
@@ -212,8 +214,8 @@ the deployed bundle and independently selected identity distinct from the
 current Arch reference:
 
 - Version: `0.4.3`, API version `1`, 44 payload files.
-- [Release archive](https://github.com/byebyebryan/niri-plus/releases/download/components-v0.4.3/niri-plus-components-0.4.3.tar.gz)
-- Source: [`07cf4a393314c195ace7e66d162f21d3a2f73136`](https://github.com/byebyebryan/niri-plus/tree/07cf4a393314c195ace7e66d162f21d3a2f73136)
+- [Release archive](https://github.com/byebyebryan/bryan-linux/releases/download/components-v0.4.3/niri-plus-components-0.4.3.tar.gz)
+- Source: [`07cf4a393314c195ace7e66d162f21d3a2f73136`](https://github.com/byebyebryan/bryan-linux/tree/07cf4a393314c195ace7e66d162f21d3a2f73136)
 - Archive SHA-256: `146b4d4b81dac3804b5836348045b5b89a8fa3c62719b643a90302da8346d87a`
 - Manifest SHA-256: `31a30ac9f11dcb4182e9b0c26e5c33ca741bdb28a2c1a195f298db8ea79dd79b`
 - Identity SHA-256: `c4d61361a61dcd900e23c07d01f02ebe6b326529ccd144e86c7460d672ea1e5e`

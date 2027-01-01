@@ -1,5 +1,10 @@
 # Common desktop utilities
 
+The legacy Network, Bluetooth and Audio examples keep their original filenames.
+The Session download follows current development. For the legacy option use
+the staged 0.4.3 Session entry together with the three retained device examples.
+See [the release guide](../releases.md) before changing desktop IDs.
+
 Network, Bluetooth, Audio and Session are available from the regular Rofi
 application list: use `Mod+D` and search for the displayed name. The current
 managed desktop uses [direct Rofi controls](rofi-controls.md) for the first
@@ -54,7 +59,7 @@ the entries themselves do not need separate key bindings.
 
 ## Optional Close All
 
-Published [components 0.10.0](https://github.com/byebyebryan/niri-plus/releases/tag/components-v0.10.0) add the first-party
+Published [components 0.10.0](https://github.com/byebyebryan/bryan-linux/releases/tag/components-v0.10.0) add the first-party
 [`niri-close-all` utility](../../examples/desktop/niri-close-all) and its
 [opt-in Niri profile](../../examples/desktop/profiles/minimal-niri/close-all.kdl).
 It requests ordinary closes for **all normal windows across every workspace
@@ -297,19 +302,21 @@ configure another machine's networking or alter unrelated interfaces.
 
 For the **legacy launcher option only**, use the reviewed repository checkout.
 The current 0.4.3 staged `SOURCE` intentionally omits the three old device
-entries. In the main walkthrough, `NIRI_PLUS_CHECKOUT` names that checkout.
+entries. In the main walkthrough, `NIRI_PLUS_CHECKOUT` names the guide checkout.
+Keep the Session launcher and its two helpers together from the staged `SOURCE`.
 These commands overwrite the four listed desktop IDs, so inspect existing
 entries and keep their preimages before choosing this alternative:
 
 ```sh
 LEGACY_SOURCE="$NIRI_PLUS_CHECKOUT"
 test -f "$LEGACY_SOURCE/examples/desktop/niri-plus-network.desktop"
-install -Dm755 "$LEGACY_SOURCE/examples/desktop/desktop-session-ready" "$HOME/.local/bin/desktop-session-ready"
-install -Dm755 "$LEGACY_SOURCE/examples/desktop/desktop-session-menu" "$HOME/.local/bin/desktop-session-menu"
+test -f "$SOURCE/examples/desktop/niri-plus-session.desktop"
+install -Dm755 "$SOURCE/examples/desktop/desktop-session-ready" "$HOME/.local/bin/desktop-session-ready"
+install -Dm755 "$SOURCE/examples/desktop/desktop-session-menu" "$HOME/.local/bin/desktop-session-menu"
 install -Dm644 "$LEGACY_SOURCE/examples/desktop/niri-plus-network.desktop" "$HOME/.local/share/applications/niri-plus-network.desktop"
 install -Dm644 "$LEGACY_SOURCE/examples/desktop/niri-plus-bluetooth.desktop" "$HOME/.local/share/applications/niri-plus-bluetooth.desktop"
 install -Dm644 "$LEGACY_SOURCE/examples/desktop/niri-plus-audio.desktop" "$HOME/.local/share/applications/niri-plus-audio.desktop"
-install -Dm644 "$LEGACY_SOURCE/examples/desktop/niri-plus-session.desktop" "$HOME/.local/share/applications/niri-plus-session.desktop"
+install -Dm644 "$SOURCE/examples/desktop/niri-plus-session.desktop" "$HOME/.local/share/applications/niri-plus-session.desktop"
 ```
 
 Choose your own power setting before copying the sample to

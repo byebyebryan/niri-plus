@@ -1,13 +1,15 @@
 # Agent setup guide
 
-**Agent-guided setup is the recommended way to install Niri Plus.** Give this
+**Agent-guided setup is the recommended way to install Bryan’s Linux.** Give this
 operational guide to your agent; it will inspect the target, adapt the setup to
 your choices and verify each stage. A [plain Markdown version](../setup/agent.md)
 is available to share directly. The [setup overview](setup.md) explains the
 desktop and its choices.
 
-Agents: follow the numbered stages in order and open each linked recipe before
-applying its part.
+Follow the numbered stages in order and open each linked recipe before applying
+its part. This guide deliberately uses the published 0.4.3 inputs and their
+original `niri-plus` paths. Keep those files together. The [new names in
+development](releases.md#moving-from-niri-plus) apply to the 0.14 bundle only.
 
 **Arch reference install target: components 0.4.3 and SwayNC 0.12.6-20
 (`swaync-bryan`) from [fork release 2](https://github.com/byebyebryan/SwayNotificationCenter/releases/tag/niri-plus-2).**
@@ -18,7 +20,7 @@ notifications, a bold clock and inline Do Not Disturb control. The primary
 native checkpoint-copy supplement for this current package-20 route passed on
 2026-11-15; it is not a fresh OS or full 21-task replay. See the
 [release supplement](planning/swaync-reference-release2-20261114.md). The prior
-[0.4.1 guide at source revision 4672016](https://github.com/byebyebryan/niri-plus/blob/4672016e7cfe4f4631b67209636b0720e9068784/docs/setup-agent.md)
+[0.4.1 guide at source revision 4672016](https://github.com/byebyebryan/bryan-linux/blob/4672016e7cfe4f4631b67209636b0720e9068784/docs/setup-agent.md)
 and its [dated replay receipt](planning/black-workspace-receipt.md#fresh-arch-reference)
 remain historical.
 
@@ -72,7 +74,7 @@ explicit; they are not passes.
 
 ## Inputs and working directory
 
-Use a reviewed checkout of [Niri Plus](https://github.com/byebyebryan/niri-plus)
+Use a reviewed checkout of [Bryan’s Linux](https://github.com/byebyebryan/bryan-linux)
 containing this guide, its input inventory and `scripts/stage-arch-reference.py`.
 Record its revision before starting. The input stager and authored SwayNC
 reference profile are checkout files, separate from the published components
@@ -87,7 +89,7 @@ capture login. Keep a working console login and, when available, SSH recovery
 while changing the desktop.
 File-copy commands assume new target names. Inspect existing config and unit
 paths first; back them up and merge when they already contain your choices.
-Run the following commands from the reviewed Niri Plus checkout root and keep
+Run the following commands from the reviewed Bryan’s Linux checkout root and keep
 that path in a task-specific variable; package builds below change directories:
 
 ```sh
@@ -103,7 +105,7 @@ and Niri, GTK portals for file/access/settings/notification interfaces, WLR for
 whole-monitor capture, and the pinned SwayNC fork for the on-demand dashboard.
 The focused [recipes](#focused-recipes) retain the details for each part.
 
-Niri Plus first-party code is covered by the repository [LICENSE](../LICENSE),
+Bryan’s Linux first-party code is covered by the repository [LICENSE](../LICENSE),
 and bundled design assets are indexed in [assets/LICENSES.txt](../assets/LICENSES.txt).
 The pinned SwayNC fork keeps its GPL-3.0 terms in the [notification source
 recipe](recipes/notifications.md); fetched Zsh dependencies include their own
@@ -149,7 +151,7 @@ sudo pacman -Syu
 ```
 
 Record the package baseline with `pacman -Q` before continuing. Arch package
-versions move independently of the pinned Niri Plus source inputs.
+versions move independently of the pinned Bryan’s Linux source inputs.
 
 **Stage 1 gate:** Record the target, existing owners, recovery path, package
 baseline and upgrade result. Resolve an unexpected starting state before
@@ -158,12 +160,12 @@ starting another network manager or display manager.
 ## 2. Stage the reviewed inputs
 
 The first-party helper and its input inventory are checkout source files in the
-Niri Plus checkout containing this guide; the helper is not part of the
+Bryan’s Linux checkout containing this guide; the helper is not part of the
 published 0.4.3 component archive. It runs as your user and writes only into a
 new output tree. It verifies the immutable component archive, its manifest and
 all 44 payloads; the independently pinned identity; and the listed public
 examples from source commit
-[`07cf4a393314c195ace7e66d162f21d3a2f73136`](https://github.com/byebyebryan/niri-plus/tree/07cf4a393314c195ace7e66d162f21d3a2f73136).
+[`07cf4a393314c195ace7e66d162f21d3a2f73136`](https://github.com/byebyebryan/bryan-linux/tree/07cf4a393314c195ace7e66d162f21d3a2f73136).
 It then renders appearance previews and writes `provenance.json` with the input
 and output hashes. It does not install packages, write normal configuration,
 start services, or import capture-pilot state.
@@ -646,7 +648,7 @@ systemctl --user status app-org.fcitx.Fcitx5@autostart.service
 pgrep -ax fcitx5
 busctl --user status org.freedesktop.secrets
 busctl --user status org.freedesktop.impl.portal.desktop.kwallet
-secret-tool store --label='Niri Plus disposable check' service niri-plus-reference account disposable
+secret-tool store --label='Bryan’s Linux disposable check' service niri-plus-reference account disposable
 secret-tool lookup service niri-plus-reference account disposable
 ```
 

@@ -88,7 +88,7 @@ on other guests or physical machines.
 
 ## Optional Arch walkthrough branch
 
-The main [Arch walkthrough](https://dev.byebyebryan.com/niri-plus/setup/agent/) installs Arch's repository
+The main [Arch walkthrough](https://linux.byebyebryan.com/setup/agent/) installs Arch's repository
 portal as part of its package group. Use this candidate only if a VirtIO/VirGL
 guest demonstrates the whole-monitor failure described above. Bound that
 comparison to an owned disposable guest and stop its exact test provider if
